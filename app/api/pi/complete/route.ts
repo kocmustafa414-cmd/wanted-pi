@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+
 function getPiApiKey() {
   return (
     process.env.PI_API_KEY ||
@@ -12,28 +14,32 @@ function getPiApiKey() {
 export async function GET() {
   return NextResponse.json({
     ok: true,
-    route: "pi complete",
+    route: "pi_complete",
     hasApiKey: Boolean(getPiApiKey()),
   });
 }
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const paymentId = body.paymentId || body.identifier || body.payment_id;
-    const txid = body.txid || "";
-
-    const apiKey = getPiApiKey();
+    const { paymentId, txid } = await req.json();
 
     if (!paymentId) {
-      return NextResponse.json({ error: "paymentId missing" }, { status: 400 });
+      return NextResponse.json({ error: "paymentId eksik" }, { status: 400 });
     }
 
+    if (!txid) {
+      return NextResponse.json({ error: "txid eksik" }, { status: 400 });
+    }
+
+    const apiKey = getPiApiKey();
     if (!apiKey) {
-      return NextResponse.json({ error: "PI_API_KEY missing" }, { status: 500 });
+      return NextResponse.json(
+        { error: "PI_API_KEY Vercel Environment Variables içinde yok" },
+        { status: 500 }
+      );
     }
 
-    const response = await fetch(`https://api.minepi.com/v2/payments/${paymentId}/complete`, {
+    const piRes = await fetch(`https://api.minepi.com/v2/payments/${paymentId}/complete`, {
       method: "POST",
       headers: {
         Authorization: `Key ${apiKey}`,
@@ -42,19 +48,25 @@ export async function POST(req: Request) {
       body: JSON.stringify({ txid }),
     });
 
-    const data = await response.json();
+    const text = await piRes.text();
+    let data: any = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      data = { raw: text };
+    }
 
-    return NextResponse.json({
-      ok: response.ok,
-      status: response.status,
-      data,
-    });
+    if (!piRes.ok) {
+      return NextResponse.json(
+        { error: "Pi complete başarısız", detail: data },
+        { status: piRes.status }
+      );
+    }
+
+    return NextResponse.json({ ok: true, paymentId, txid, data });
   } catch (error: any) {
     return NextResponse.json(
-      {
-        error: "Complete failed",
-        details: error?.message || String(error),
-      },
+      { error: error?.message || "Complete route hatası" },
       { status: 500 }
     );
   }
