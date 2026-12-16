@@ -69,7 +69,6 @@ export const translations = {
     inProgress: 'Devam Ediyor',
     completed: 'Tamamlandı',
     budget: 'Bütçe',
-    offers: 'Teklifler',
     offer: 'Teklif Ver',
 
     // Offers Page
@@ -166,7 +165,6 @@ export const translations = {
     inProgress: 'In Progress',
     completed: 'Completed',
     budget: 'Budget',
-    offers: 'Offers',
     offer: 'Offer',
 
     // Offers Page

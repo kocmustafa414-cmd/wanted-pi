@@ -1,16 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, Briefcase, Bell, User, ChevronRight, FileText, Star, Home,
   Building2, Crown, X, ShieldCheck, CheckCircle, Ban, Wallet, Upload, BadgeCheck
 } from 'lucide-react';
-
-declare global {
-  interface Window {
-    Pi?: any;
-  }
-}
 
 type Role = 'buyer' | 'provider' | 'admin' | null;
 type Page = 'neoHome' | 'jobs' | 'offers' | 'notifications' | 'profile' | 'settings' | 'providerSettings' | 'serviceAdd' | 'providerHome' | 'adminHome';
@@ -665,7 +659,7 @@ useEffect(() => {
       script.src = 'https://sdk.minepi.com/pi-sdk.js';
       script.async = true;
       script.onload = () => resolve();
-      script.onerror = () => reject(new Error('Pi SDK yüklenemedi'));
+      script.onerror = () => { script.remove(); reject(new Error('Pi SDK yüklenemedi')) };
       document.body.appendChild(script);
     });
   }
@@ -686,7 +680,10 @@ useEffect(() => {
     const alreadyInitialized = Boolean((window as any).__wantedPiInitialized);
     if (!alreadyInitialized || forceInit) {
       setPiPaymentStatus('Pi SDK başlatılıyor...');
-      await Promise.resolve(window.Pi.init({ version: '2.0', sandbox: true }));
+      // Sandbox iframe'i ve yerel geliştirme, Pi Browser'daki Testnet sitesinden ayrıdır.
+      const sandbox = window.self !== window.top ||
+        window.location.origin !== 'https://wanted-pi-chi.vercel.app'
+      await Promise.resolve(window.Pi.init({ version: '2.0', sandbox }));
       (window as any).__wantedPiInitialized = true;
       await wait(1200);
     }
@@ -696,81 +693,81 @@ useEffect(() => {
     }
   }
 
-  async function postPiServer(path: string, body: any) {
-    const baseUrl = 'https://wanted-pi-chi.vercel.app';
-    const url = path.startsWith('/api/pi/') ? `${baseUrl}${path}` : path;
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.error || data?.detail?.error || 'Pi sunucu işlemi başarısız');
-    return data;
-  }
+  const paymentBusy = useRef(false)
+  const [busy, setBusy] = useState(false)
 
   async function startPiTestPayment() {
+    if (paymentBusy.current) return
+    paymentBusy.current = true
+    setBusy(true)
+    const finish = (message: string) => {
+      paymentBusy.current = false
+      setBusy(false)
+      setPiPaymentStatus(message)
+    }
+    const failed = () => finish('İşlem doğrulanamadı. Tekrar denemeden önce cüzdan geçmişini kontrol et.')
     try {
-      await ensurePiSdkReady(true);
-
-      const onIncompletePaymentFound = function(payment: any) {
-        console.log('Incomplete Pi payment:', payment);
-      };
-
-      setPiPaymentStatus('Pi izin ekranı bekleniyor...');
-      try {
-        await window.Pi.authenticate(['payments'], onIncompletePaymentFound);
-      } catch (authError: any) {
-        const message = authError?.message || String(authError || '');
-        if (message.toLowerCase().includes('not initialized') || message.toLowerCase().includes('init')) {
-          (window as any).__wantedPiInitialized = false;
-          await ensurePiSdkReady(true);
-          await window.Pi.authenticate(['payments'], onIncompletePaymentFound);
-        } else {
-          throw authError;
-        }
+      await ensurePiSdkReady()
+      const sdk = window.Pi!
+      let token = ''
+      async function post(action: string, paymentId?: string, txid?: string) {
+        const res = await fetch('/api/pi/' + action, {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45000),
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ paymentId, txid })
+        })
+        const result = await res.json()
+        if (!res.ok || !result.ok) throw new Error('Pi')
+        return result.state
       }
 
-      await wait(500);
-      await ensurePiSdkReady(false);
+      let pending = ''
+      let recovering = false
+      async function recover() {
+        if (recovering) return
+        recovering = true
+        setPiPaymentStatus('Önceki Testnet işlemi kontrol ediliyor…')
+        try {
+          if (await post('recover', pending) !== 'completed') throw new Error('Pi')
+          finish('Önceki ödeme doğrulandı. Yeni ödeme başlatılmadı.')
+        } catch { failed() }
+      }
 
-      setPiPaymentStatus('Pi test ödeme ekranı açılıyor...');
-      window.Pi.createPayment(
-        {
-          amount: 0.001,
-          memo: 'Wanted.pi checklist test payment',
-          metadata: { app: 'wanted.pi', type: 'mainnet-checklist-test', version: '27.7' },
+      setPiPaymentStatus('Pi oturumu doğrulanıyor…')
+      const session = await sdk.authenticate(['payments'], payment => {
+        pending = payment.identifier
+        if (token) void recover()
+      })
+      token = session.accessToken
+      if (!token) return failed()
+      if (pending) return recover()
+      setPiPaymentStatus('Testnet sunucusu kontrol ediliyor…')
+      if (await post('prepare') !== 'ready') return failed()
+      if (pending) return recover()
+      if (!window.confirm('Testnet cüzdanından 0,001 test Pi ödemesi başlatılsın mı?'))
+        return finish('Ödeme başlatılmadı.')
+      setPiPaymentStatus('Cüzdan onayı bekleniyor…')
+      sdk.createPayment({
+        amount: 0.001, memo: 'Wanted.pi Testnet',
+        metadata: { app: 'wanted.pi', type: 'testnet-checklist-test' }
+      }, {
+        async onReadyForServerApproval(id) {
+          try {
+            const state = await post('approve', id)
+            if (state === 'completed') finish('Ödeme zaten tamamlanmış.')
+          } catch { failed() }
         },
-        {
-          onReadyForServerApproval: async function(paymentId: string) {
-            setPiPaymentStatus('Ödeme sunucuda onaylanıyor...');
-            await postPiServer('/api/pi/approve', { paymentId });
-          },
-          onReadyForServerCompletion: async function(paymentId: string, txid: string) {
-            setPiPaymentStatus('Ödeme tamamlanıyor...');
-            await postPiServer('/api/pi/complete', { paymentId, txid });
-            setPiPaymentStatus('Pi test ödeme tamamlandı ✅');
-            showToast('Pi test ödeme tamamlandı');
-          },
-          onCancel: function(paymentId: string) {
-            setPiPaymentStatus('Ödeme iptal edildi');
-            console.log('Pi payment cancelled:', paymentId);
-          },
-          onError: function(error: any, payment?: any) {
-            console.error('Pi payment error:', error, payment);
-            const message = error?.message || error?.error || 'Bilinmeyen hata';
-            setPiPaymentStatus('Pi ödeme hatası: ' + message);
-            showToast('Pi ödeme hatası: ' + message);
-          },
-        }
-      );
-    } catch (error: any) {
-      console.error('Pi test payment failed:', error);
-      const message = error?.message || 'Pi test ödeme başlatılamadı';
-      setPiPaymentStatus(message);
-      showToast(message);
-    }
+        async onReadyForServerCompletion(id, hash) {
+          setPiPaymentStatus('İşlem doğrulanıyor…')
+          try {
+            if (await post('complete', id, hash) !== 'completed') return failed()
+            finish('Testnet ödemesi doğrulandı.')
+          } catch { failed() }
+        },
+        onCancel() { finish('Ödeme iptal edildi.') },
+        onError() { if (!recovering) failed() }
+      })
+    } catch { failed() }
   }
 
   function updateProfile(key: keyof Profile, value: any) {
@@ -1174,7 +1171,7 @@ useEffect(() => {
           </div>
 
           <div className="mt-4">
-            <PiTestPaymentCard onClick={startPiTestPayment} status={piPaymentStatus} />
+            <PiTestPaymentCard busy={busy} onClick={startPiTestPayment} status={piPaymentStatus} />
           </div>
 
           {landingMenuOpen && (
@@ -1202,7 +1199,7 @@ useEffect(() => {
               </div>
               <div className="pt-5">
                 <WantedShareCard />
-                <PiTestPaymentCard onClick={startPiTestPayment} status={piPaymentStatus} />
+                <PiTestPaymentCard busy={busy} onClick={startPiTestPayment} status={piPaymentStatus} />
               </div>
             </BottomSheet>
           )}
@@ -1443,21 +1440,22 @@ function WantedShareCard() {
   );
 }
 
-function PiTestPaymentCard({ onClick, status }: any) {
+function PiTestPaymentCard({ onClick, status, busy }: { onClick: () => void; status: string; busy: boolean }) {
   return (
     <div className="mb-5 rounded-[28px] bg-white border border-[#D1FADF] shadow-[0_14px_40px_rgba(15,23,42,0.07)] p-4">
       <div className="flex items-start gap-3">
         <div className="w-12 h-12 rounded-2xl bg-[#27C267] text-white flex items-center justify-center font-black">π</div>
         <div className="flex-1">
           <h3 className="font-black text-[#101828] text-lg">Pi Test Ödeme</h3>
-          <p className="text-sm text-[#667085] mt-1">Uygulama artık açılışta Pi girişine zorlamaz. Pi işlemi sadece bu butona basınca başlar.</p>
+          <p className="text-sm text-[#667085] mt-1">Önce bekleyen işlem kontrol edilir. Yeni ödeme için ayrıca onay vermen gerekir.</p>
         </div>
       </div>
       <button
+        disabled={busy}
         onClick={onClick}
         className="w-full mt-4 py-4 rounded-2xl bg-[#111] text-white font-black active:scale-[0.99]"
       >
-        Pi Test Ödeme Yap
+        {busy ? "Kontrol ediliyor…" : "Testnet • 0,001 test Pi"}
       </button>
       {status && <p className="mt-3 text-sm font-bold text-[#15803D]">{status}</p>}
     </div>

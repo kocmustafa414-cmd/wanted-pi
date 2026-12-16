@@ -71,7 +71,14 @@ declare global {
     SDKLite: {
       init: () => Promise<SDKLiteInstance>;
     };
-    Pi: {
+    Pi?: {
+      authenticate(scopes: string[], incomplete: (p: { identifier: string }) => void): Promise<{ accessToken: string }>
+      createPayment(data: { amount: number; memo: string; metadata: Record<string, string> }, callbacks: {
+        onReadyForServerApproval(id: string): Promise<void>
+        onReadyForServerCompletion(id: string, hash: string): Promise<void>
+        onCancel(): void
+        onError(): void
+      }): void
       init: (config: { version: string; sandbox?: boolean }) => Promise<void>;
     };
   }
