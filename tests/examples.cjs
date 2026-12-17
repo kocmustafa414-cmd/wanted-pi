@@ -49,6 +49,25 @@ async function check(){
  assert.equal((await get('localhost:3057').json()).length,39)
  assert.equal(get('localhost:3057','?id=demo-02').headers.get('Content-Type'),'image/jpeg')
  assert.equal(get('localhost:3057','?id=unknown').status,404)
+ const host='wanted-pi-chi.vercel.app'
+ const valid={VERCEL:'1',VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main',
+  VERCEL_PROJECT_PRODUCTION_URL:host,WANTED_TESTNET_SUPABASE_URL:'https://kwiedrlhjhkxvzrvwmjk.supabase.co'}
+ Object.assign(process.env,valid)
+ assert.deepEqual(await get(host).json(),examples)
+ for(const row of examples){
+  const photo=get(host,'?id='+row.id)
+  assert.match(photo.headers.get('Content-Type'),/^image\/(jpeg|png)$/)
+  assert.ok((await photo.arrayBuffer()).byteLength>10000)
+ }
+ for(const [domain,override] of [
+  ['localhost:3057',{}],['wanted-mainnet.vercel.app',{}],['other.invalid',{}],
+  [host,{VERCEL_GIT_COMMIT_REF:'mainnet'}],[host,{VERCEL_ENV:'preview'}],
+  [host,{VERCEL_PROJECT_PRODUCTION_URL:'other.invalid'}],[host,{WANTED_TESTNET_SUPABASE_URL:''}],
+  [host,{WANTED_TESTNET_SUPABASE_URL:'https://other.invalid'}]
+ ]){
+  Object.assign(process.env,valid,override)
+  for(const suffix of ['','?id=demo-16'])assert.deepEqual(await get(domain,suffix).json(),[])
+ }
  console.log('PASS demo: 39 entries, 5 categories, 81 provinces, 973 districts, 14 countries, catalogs, search, filters, isolation')
 }
 check().catch(e=>{console.error(e);process.exitCode=1})

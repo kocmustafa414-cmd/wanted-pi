@@ -73,7 +73,7 @@ export default function Market({slug}:{slug:string}){
  const aiText=t('Yapay zekâ ile oluşturuldu','AI-generated')
  const demoLabel=<span className="demo-label">DEMO İLAN{en?' · SAMPLE':''}</span>
  const list:Entry[]=demo?examples.map(item=>({...item,favorite:stars.includes(item.id),data:{...item.data,title:en?item.data.titleEN:item.data.title,description:en?item.data.descriptionEN:item.data.description,original:item.data.title+' '+item.data.description}})):rows
- const selected=list.find(r=>r.id===route)
+ const selected=list.find(r=>r.id===route&&(!r.demo||slug===all||r.category===slug))
  const category=slug===all?(creating?form.category:filter.category)||'':slug
  const label=(id:string)=>categories.find(c=>c.slug===id)?.[lang]||''
  const title=label(slug)

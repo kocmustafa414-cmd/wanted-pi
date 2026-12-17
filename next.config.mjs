@@ -1,5 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  outputFileTracingIncludes: {
+    '/api/examples': ['./assets/demo-photos/*'],
+  },
   eslint: {
     ignoreDuringBuilds: true,
   },
