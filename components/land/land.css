@@ -1,0 +1,90 @@
+.land{max-width:1080px;margin:0 auto;color:#101828;padding:6px 0 70px;font-size:15px;overflow-wrap:anywhere;--green:#12864f;--line:#e2e9e7;--muted:#586779}
+.land *{min-width:0}
+.land header,.land .heading,.land .summary,.land .fact,.land .actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.land header{margin-bottom:34px}
+.land button,.land header a,.land .upload{display:inline-flex;align-items:center;justify-content:center;gap:7px;color:var(--green);font-size:14px;font-weight:700;border:1px solid var(--line);background:white;padding:11px 15px;border-radius:14px;cursor:pointer;min-height:44px;flex-shrink:0}
+.land header a,.land header button:first-child,.land .summary button{background:none;border:0;padding:0}
+.land button:hover,.land button[aria-expanded=true],.land button[aria-pressed=true]{background:#eaf8f0;border-color:var(--green)}
+.land button:disabled{opacity:.55;cursor:default}
+.land .primary,.land .primary:hover{background:var(--green);color:white;border-color:var(--green);box-shadow:0 4px 14px #12864f21}
+.land .primary:hover{background:#096a3c}
+.land h1{font-size:clamp(26px,4vw,38px);line-height:1.14;letter-spacing:-.04em;font-weight:850}
+.land h2{font-size:19px;font-weight:780;line-height:1.35;letter-spacing:-.02em}
+.land p,.land small{color:var(--muted);margin-top:6px;font-size:14px;line-height:1.55}
+.land small{font-size:13px;display:block}
+.land .panel,.land .cards article{background:white;border:1px solid var(--line);border-radius:24px;box-shadow:0 6px 24px #15394a06;position:relative}
+.land .panel{padding:24px;margin:20px 0}
+.land .tools{padding:14px}
+.land .bar{display:flex;gap:10px}
+.land .bar button{color:#344054}
+.land label,.land legend{display:block;color:#344054;font-size:13px;font-weight:650}
+.land input,.land select,.land textarea,.land output{border:1px solid #d7dfde;border-radius:12px;padding:12px;display:block;width:100%;font-size:16px;font-weight:450;background:white;color:#101828;margin-top:6px;min-height:48px}
+.land :focus-visible{outline:3px solid #27c26777;outline-offset:1px}
+.land .query{flex:1;position:relative}
+.land .query svg{position:absolute;top:15px;left:14px;color:var(--muted)}
+.land .query input{margin:0;padding-left:42px;background:#f7f9fa}
+.land .summary{margin:20px 2px 14px}
+.land .summary select{width:auto;margin:0;font-size:14px;min-height:40px;padding:8px 12px}
+.land .empty{padding:56px 20px;text-align:center;margin:0}
+.land .empty svg{max-width:100%;margin:auto}
+.land .empty h2{font-size:22px;margin-top:18px}
+.land .empty button{margin:22px auto 0;border-color:#9fd8b9;background:#eaf8f0}
+.land .pair,.land .cards,.land .columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.land .cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.land .columns{grid-template-columns:1.55fr 1fr;gap:24px}
+.land .filters{margin:20px auto 6px;max-width:760px}
+.land .check{display:flex;gap:8px;align-items:center}
+.land input[type=checkbox]{width:19px;accent-color:var(--green)}
+.land .wide{grid-column:1/-1;width:100%}
+.land .cards article{overflow:hidden;max-width:560px}
+.land .cards article:hover{border-color:#7ecba2}
+.land .cards img,.land .picture{width:100%;height:220px;object-fit:cover}
+.land .picture,.land .mapOpen,.land output,.land label.upload{background:#eaf8f0;color:var(--green);font-weight:700}
+.land .picture{display:grid;place-content:center;justify-items:center;gap:10px}
+.land .cards .love{position:absolute;top:12px;right:12px}
+.land .love{padding:12px;border-radius:50%}
+.land .body{padding:18px}
+.land .amount{font-size:23px;color:var(--green);font-weight:850}
+.land .body h2{margin:7px 0}
+.land .body p{display:flex;gap:4px;align-items:center}
+.land .body svg{flex-shrink:0}
+.land .spec,.land .fact{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;color:#475467}
+.land .fact strong{color:#101828}
+.land .gallery{margin-top:20px;background:#eaf8f0;border-radius:24px;overflow:hidden}
+.land .gallery img{width:100%;max-height:470px;object-fit:contain}
+.land .thumbs{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.land .thumbs div{position:relative}
+.land .thumbs button{padding:3px}
+.land .thumbs img{height:72px;width:80px;object-fit:cover;border-radius:10px}
+.land .thumbs div button{position:absolute;right:1px;top:1px;min-height:30px;width:30px}
+.land .detail label,.land .detail .primary{margin-top:16px}
+.land .danger,.land .warning{color:#b42318}
+.land .warning{position:sticky;top:4px;background:#fff1ed;z-index:4;padding:12px;border-radius:12px}
+.land form{max-width:780px;margin:auto}
+.land .upload{position:relative;overflow:hidden;border:1px dashed var(--green);width:100%;padding:20px}
+.land .upload input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%;margin:0}
+.land .upload:focus-within{outline:2px solid var(--green)}
+.land .geo{height:290px;position:relative;background:#eef2f6;border-radius:16px;overflow:hidden}
+.land .tiles{position:absolute;inset:0;touch-action:none;cursor:crosshair}
+.land .tiles>*{pointer-events:none}
+.land .geo aside{position:absolute;top:8px;right:8px;display:grid;gap:4px}
+.land .geo aside button{padding:8px}
+.land .geo a{position:absolute;bottom:0;right:0;background:white;padding:2px;font-size:11px}
+@media(max-width:720px){
+.land header{margin-bottom:20px}
+.land .columns{display:block}
+.land .bar{display:grid;grid-template-columns:1fr auto;gap:8px}
+.land .query{grid-column:1/-1}
+.land .panel{padding:15px;border-radius:18px}
+.land .tools{padding:10px}
+.land .pair{gap:14px 10px}
+.land .empty{padding:36px 16px}
+.land .heading p{font-size:12px}
+.land .summary{gap:6px}
+.land button{padding:10px 12px}
+.land .actions{flex-wrap:wrap}
+.land input,.land select{padding:10px 7px}
+.land .pair>label{align-self:end}
+.land .detail .panel:first-child{margin-top:14px}
+}
+@media(max-width:370px){.land .pair:not(fieldset){grid-template-columns:1fr}.land .summary{flex-wrap:wrap}}

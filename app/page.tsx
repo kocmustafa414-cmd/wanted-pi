@@ -1,5 +1,6 @@
 'use client';
 
+import Listings from '../components/listings';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, Briefcase, Bell, User, ChevronRight, FileText, Star, Home,
@@ -140,8 +141,8 @@ type Profile = {
 };
 
 
-const SUPABASE_URL = 'https://rmaczonfwjmxiggpnueb.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_TadYbajo6iPKMfpsNkWN0g_m35JaScB';
+
+
 const STORAGE_KEY = 'wanted-varan21-documents-market';
 const PERMANENT_STORAGE_KEY = 'wanted-permanent-user-state';
 const STORAGE_FALLBACK_KEYS = [
@@ -152,7 +153,6 @@ const STORAGE_FALLBACK_KEYS = [
   'wanted-varan19-supabase-cloud',
   'wanted-varan16-demo-market',
 ];
-const ADMIN_PASS = 'sanane61';
 // Pi authentication gate removed: app opens directly; payments/auth can be added later.
 const PI_DOMAIN_VALIDATION_KEY = '5d6aae9c8501a69ffca438a3612d8ee8b1fb3947ebfe2f5f301a376a13f1331c8434bb7755fe10a8564f0e71dcbc93972afd0fa6717d8050e0e8f8143436a87c';
 const OFFER_FEE_PI = 0.314;
@@ -214,7 +214,7 @@ const t = {
   roleSelect: 'Nasıl devam etmek istiyorsun?',
   buyerDesc: 'Hizmet, usta, uzman veya çalışan ara',
   providerDesc: 'Hizmet ver, teklif gönder, iş al',
-  adminDesc: 'Kurucu paneli / şifreli giriş',
+  adminDesc: 'Kurucu paneli / Pi ile giriş',
   search: 'Hangi hizmete ihtiyacın var?',
   trends: 'Trend Olan Hizmetler',
   jobs: 'İşlerim',
@@ -246,7 +246,6 @@ const t = {
   message: 'Mesaj / Açıklama',
   save: 'Kaydet',
   cancel: 'Vazgeç',
-  password: 'Admin şifresi',
   wrongPass: 'Şifre hatalı',
   dbSaved: 'Talep oluşturuldu ve veritabanına kaydedildi',
   offerSaved: 'Teklif gönderildi',
@@ -472,22 +471,6 @@ function makeDemoRequests(): RequestItem[] {
   return out;
 }
 
-async function supabaseInsert(table: string, payload: any) {
-  try {
-    await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
-      },
-      body: JSON.stringify(payload),
-    });
-  } catch (error) {
-    console.log('Supabase fallback:', error);
-  }
-}
 
 function getReviewStats(reviews: ReviewItem[], providerKey = 'provider-demo') {
   const providerReviews = reviews.filter((r) => r.providerKey === providerKey);
@@ -508,8 +491,8 @@ function mergeProfileSafe(current: Profile, incoming?: Partial<Profile> | null):
 
 function buildSafeSnapshot(state: any) {
   return {
-    role: state.role || null,
-    page: state.page || 'neoHome',
+    role: state.role === "buyer" || state.role === "provider" ? state.role : null,
+    page: state.page === 'adminHome' ? 'neoHome' : state.page || 'neoHome',
     profile: mergeProfileSafe(defaultProfile, state.profile || {}),
     requests: Array.isArray(state.requests) && state.requests.length ? state.requests : makeDemoRequests(),
     offers: Array.isArray(state.offers) ? state.offers : [],
@@ -521,30 +504,6 @@ function buildSafeSnapshot(state: any) {
   };
 }
 
-async function supabaseUploadDocument(file: File, userKey: string) {
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-');
-  const path = `${userKey}/${Date.now()}-${safeName}`;
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/wanted-documents/${path}`, {
-    method: 'POST',
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-      'Content-Type': file.type || 'application/octet-stream',
-      'x-upsert': 'true',
-    },
-    body: file,
-  });
-
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || 'Belge yüklenemedi');
-  }
-
-  return {
-    fileName: file.name,
-    fileUrl: `${SUPABASE_URL}/storage/v1/object/public/wanted-documents/${path}`,
-  };
-}
 
 export default function AppPage() {
   const [hydrated, setHydrated] = useState(false);
@@ -564,15 +523,13 @@ export default function AppPage() {
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [offerTarget, setOfferTarget] = useState<RequestItem | null>(null);
   const [offerDetail, setOfferDetail] = useState<OfferItem | null>(null);
-  const [adminPassOpen, setAdminPassOpen] = useState(false);
   const [landingMenuOpen, setLandingMenuOpen] = useState(false);
-  const [adminPass, setAdminPass] = useState('');
   const [toast, setToast] = useState('');
   const [piPaymentStatus, setPiPaymentStatus] = useState('');
 
   const buyerReady = Boolean(profile.fullName && profile.phone && profile.location);
   const providerReady = Boolean(profile.fullName && profile.phone && profile.company && profile.profession);
-  const providerVerified = documents.some((d) => d.userKey === 'provider-demo' && d.status === 'approved');
+  const [providerVerified,setProviderVerified]=useState(false)
   const providerRating = useMemo(() => getReviewStats(reviews, 'provider-demo'), [reviews]);
 
 useEffect(() => {
@@ -589,8 +546,8 @@ useEffect(() => {
 
       if (parsedData) {
         const data = parsedData;
-        if (data.role) setRole(data.role);
-        if (data.page) setPage(data.page);
+        if (data.role === 'buyer' || data.role === 'provider') setRole(data.role);
+        if (data.page && data.page !== 'adminHome') setPage(data.page);
         const safe = buildSafeSnapshot(data);
         if (safe.profile) setProfile(safe.profile);
         if (Array.isArray(safe.requests) && safe.requests.length) setRequests(safe.requests);
@@ -614,7 +571,7 @@ useEffect(() => {
     let previous: any = {};
     try { previous = previousRaw ? JSON.parse(previousRaw) : {}; } catch {}
     const safeProfile = isProfileFilled(profile) ? profile : mergeProfileSafe(defaultProfile, previous.profile || {});
-    const snapshot = { role, page, profile: safeProfile, requests, offers, jobs, messages, documents, reviews, escrows };
+    const snapshot = { role: role === 'admin' ? null : role, page: page === 'adminHome' ? 'neoHome' : page, profile: safeProfile, requests, offers, jobs, messages, documents, reviews, escrows };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     localStorage.setItem(PERMANENT_STORAGE_KEY, JSON.stringify(snapshot));
   }, [hydrated, role, page, profile, requests, offers, jobs, messages, documents, reviews, escrows]);
@@ -1003,6 +960,23 @@ useEffect(() => {
     if (job) showToast('Mesaj gönderildi');
   }
 
+  async function providerRequest(body:FormData|string){
+    await ensurePiSdkReady()
+    const session=await window.Pi!.authenticate(['username'],()=>{})
+    const headers=new Headers({Authorization:'Bearer '+session.accessToken})
+    if(typeof body==='string')headers.set('Content-Type','application/json')
+    const res=await fetch('/api/provider',{method:'POST',redirect:'error',headers,body})
+    if(!res.ok)throw Error('provider')
+    const result=await res.json()
+    setProviderVerified(result.verified===true)
+    return result
+  }
+  async function supabaseInsert(table:string,payload:unknown){
+    if(table==='wanted_escrows')return // Never accept client assertions of payment
+    try{await providerRequest(JSON.stringify({table,payload}))}
+    catch{showToast('Sunucuya kaydedilemedi. Değişiklik yalnızca bu cihazda.')}
+  }
+
   async function submitDocument(file: File, documentType: string, serviceTitle?: string) {
     if (!providerReady) {
       showToast('Belge yüklemeden önce hizmet veren profilini tamamla');
@@ -1012,8 +986,14 @@ useEffect(() => {
 
     try {
       showToast('Belge yükleniyor...');
-      const userKey = 'provider-demo';
-      const uploaded = await supabaseUploadDocument(file, userKey);
+      const form=new FormData()
+      form.set('file',file)
+      form.set('full_name',profile.fullName)
+      form.set('company',profile.company||'')
+      form.set('profession',serviceTitle||profile.profession||'')
+      form.set('document_type',documentType)
+      const {fileUrl,userKey}=await providerRequest(form)
+      const uploaded={fileName:file.name,fileUrl}
       const newDocument: DocumentItem = {
         id: Date.now(),
         userKey,
@@ -1030,44 +1010,90 @@ useEffect(() => {
       };
       setDocuments((prev) => [newDocument, ...prev]);
       updateProfile('certificates', uploaded.fileName);
-      supabaseInsert('wanted_documents', {
-        user_key: newDocument.userKey,
-        role: newDocument.role,
-        full_name: newDocument.fullName,
-        phone: newDocument.phone,
-        company: newDocument.company,
-        profession: newDocument.profession,
-        document_type: newDocument.documentType,
-        file_name: newDocument.fileName,
-        file_url: newDocument.fileUrl,
-        status: newDocument.status,
-      });
+
       showToast('Belge yüklendi, admin onayı bekliyor');
     } catch (error) {
       console.log('Document upload error:', error);
-      showToast('Belge yüklenemedi. Bucket public ve policy kontrol et.');
+      showToast('Belge yüklenemedi. Pi girişini, dosya türünü ve boyutunu kontrol et.');
     }
   }
 
-  function setDocumentStatus(id: number, status: 'approved' | 'rejected') {
-    const doc = documents.find((d) => d.id === id);
-    setDocuments((prev) => prev.map((d) => d.id === id ? { ...d, status } : d));
-    if (doc) {
-      supabaseInsert('wanted_documents', {
-        user_key: doc.userKey,
-        role: doc.role,
-        full_name: doc.fullName,
-        phone: doc.phone,
-        company: doc.company,
-        profession: doc.profession,
-        document_type: doc.documentType,
-        file_name: doc.fileName,
-        file_url: doc.fileUrl,
-        status,
-        admin_note: status === 'approved' ? 'Demo admin onayı' : 'Demo admin reddi',
-      });
+  const [adminBusy, setAdminBusy] = useState(false)
+  const [adminDocs, setAdminDocs] = useState<DocumentItem[]>([])
+  const adminRequest = (method:string, extra:RequestInit={}) => fetch('/api/admin',{
+    method, redirect:'error', cache:'no-store', credentials:'same-origin',
+    signal:AbortSignal.timeout(12000), ...extra,
+    headers:{'X-Wanted-Admin':'1', ...extra.headers}
+  })
+
+  async function logoutAdmin() {
+    setRole(null)
+    setPage('neoHome')
+    setAdminDocs([])
+    try {
+      if (!(await adminRequest('DELETE')).ok) throw Error()
+    } catch { showToast('Panel kapandı. Sunucu oturumu en geç 10 dakika içinde sona erer.') }
+  }
+
+  async function loginAdmin() {
+    if (adminBusy) return
+    setAdminBusy(true)
+    try {
+      if (window.location.origin!=='https://wanted-pi-chi.vercel.app') {
+        showToast('Yönetici girişi yalnızca Testnet uygulamasında kullanılabilir.')
+        return
+      }
+      await ensurePiSdkReady()
+      const session = await window.Pi!.authenticate(['username'],()=>{})
+      const result = await adminRequest('POST',{headers:{Authorization:'Bearer '+session.accessToken}})
+      if (!result.ok) throw Error()
+      const check = await adminRequest('PUT')
+      if (!check.ok) throw Error()
+      const data=await check.json()
+      setAdminDocs(data.documents || [])
+      setLandingMenuOpen(false)
+      setRole('admin')
+      setPage('adminHome')
+      if (!data.connected) showToast('Belge veritabanı bağlı değil. İnceleme kapalı.')
+    } catch { showToast('Yönetici erişimi doğrulanamadı.') }
+    finally { setAdminBusy(false) }
+  }
+
+  useEffect(()=>{
+    if (role!=='admin') return
+    let cancelled=false
+    const check=async()=>{
+      try {
+        if (!(await adminRequest('PUT')).ok) throw Error()
+      } catch {
+        if (!cancelled) void logoutAdmin()
+      }
     }
-    showToast(status === 'approved' ? 'Belge onaylandı' : 'Belge reddedildi');
+    const timer=window.setInterval(check,60000)
+    const expiry=window.setTimeout(()=>void logoutAdmin(),600000)
+    window.addEventListener('focus',check)
+    return ()=>{
+      cancelled=true
+      window.clearInterval(timer)
+      window.clearTimeout(expiry)
+      window.removeEventListener('focus',check)
+    }
+  },[role])
+
+  async function setDocumentStatus(id: number, status: 'approved' | 'rejected') {
+    const doc=adminDocs.find(d=>d.id===id)
+    if (!doc || doc.status!=='pending') return
+    try {
+      const result=await adminRequest('PATCH',{
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({file:doc.fileUrl,decision:status})
+      })
+      if (result.status===401 || result.status===403) return logoutAdmin()
+      if (!result.ok) throw Error()
+      setAdminDocs(items=>items.map(d=>d.id===id?{...d,status}:d))
+      setDocuments(items=>items.map(d=>d.fileUrl===doc.fileUrl?{...d,status}:d))
+      showToast(status==='approved'?'Belge onaylandı':'Belge reddedildi')
+    } catch {showToast('Belge durumu doğrulanamadı. Tekrar giriş yapın.')}
   }
 
   function updateEscrowStatus(jobId: number, status: EscrowStatus, note?: string) {
@@ -1164,6 +1190,8 @@ useEffect(() => {
             onClick={() => { setRole('provider'); setPage('providerHome'); }}
           />
 
+          <Listings />
+
           <div className="grid grid-cols-3 gap-2 mt-3">
             <LandingMiniTrust label="Pi uyumlu" />
             <LandingMiniTrust label="KYC hedefli" />
@@ -1187,6 +1215,7 @@ useEffect(() => {
                 <div className="grid grid-cols-1 gap-3 mb-4">
                   <LandingMenuAction title="Hizmet Al" desc="Talep oluştur, usta bul" emoji="🔎" tone="orange" onClick={() => { setLandingMenuOpen(false); setRole('buyer'); setPage('neoHome'); }} />
                   <LandingMenuAction title="Hizmet Ver" desc="Teklif ver, iş bul" emoji="💼" tone="green" onClick={() => { setLandingMenuOpen(false); setRole('provider'); setPage('providerHome'); }} />
+                  <LandingMenuAction title="Yönetici girişi" desc={adminBusy ? 'Hesap doğrulanıyor…' : 'Pi hesabı ile giriş'} emoji="🔒" tone="green" onClick={loginAdmin} />
                   <LandingMenuAction title="Şifreler" desc="Giriş ve güvenlik tercihleri" emoji="🔐" tone="purple" onClick={() => alert('Şifreler alanı sonraki güncellemede aktif edilecek.')} />
                   <LandingMenuAction title="Ödemeler" desc="Pi Cüzdan, IBAN ve ödeme tercihleri" emoji="💳" tone="yellow" onClick={() => alert('Ödemeler alanı sonraki güncellemede aktif edilecek.')} />
                   <LandingMenuAction title="Arkadaşına tavsiye et" desc="Pi Tarayıcı, Telegram veya WhatsApp ile paylaş" emoji="🔗" tone="blue" onClick={shareWantedApp} />
@@ -1201,26 +1230,6 @@ useEffect(() => {
                 <WantedShareCard />
                 <PiTestPaymentCard busy={busy} onClick={startPiTestPayment} status={piPaymentStatus} />
               </div>
-            </BottomSheet>
-          )}
-
-          {adminPassOpen && (
-            <BottomSheet onClose={() => setAdminPassOpen(false)}>
-              <h2 className="text-[24px] leading-tight font-black text-[#101828] mb-3">{t.adminPanel}</h2>
-              <Input label={t.password} value={adminPass} onChange={setAdminPass} />
-              <button
-                onClick={() => {
-                  if (adminPass === ADMIN_PASS) {
-                    setRole('admin');
-                    setPage('adminHome');
-                    setAdminPassOpen(false);
-                    setAdminPass('');
-                  } else showToast(t.wrongPass);
-                }}
-                className="w-full mt-3 py-4 rounded-2xl bg-[#111] text-white font-black"
-              >
-                {t.save}
-              </button>
             </BottomSheet>
           )}
 
@@ -1256,8 +1265,8 @@ useEffect(() => {
 
   if (role === 'admin') {
     return (
-      <Shell t={t} role={role} setRole={setRole} setPage={setPage}>
-        <AdminHome t={t} requests={requests} offers={offers} documents={documents} reviews={reviews} setDocumentStatus={setDocumentStatus} profile={profile} setRole={setRole} />
+      <Shell t={t} role={role} setRole={logoutAdmin} setPage={setPage}>
+        <AdminHome t={t} requests={requests} offers={offers} documents={adminDocs} reviews={reviews} setDocumentStatus={setDocumentStatus} profile={profile} setRole={logoutAdmin} />
         {toast && <Toast message={toast} />}
       </Shell>
     );
@@ -2454,18 +2463,27 @@ function AdminHome({ t, requests, offers, documents, reviews, setDocumentStatus,
           <p className="text-[#667085]">Henüz belge yüklenmedi.</p>
         ) : documents.map((doc: DocumentItem) => (
           <div key={doc.id} className="rounded-2xl bg-[#F8FAFC] p-4 border border-gray-100">
+                {doc.fileUrl && <button type="button" className="text-[#27C267] text-sm font-black underline" onClick={async()=>{
+                  const response=await fetch('/api/admin',{method:'PUT',headers:{'x-wanted-admin':'1','x-document':doc.fileUrl},redirect:'error'})
+                  if(!response.ok){alert('Belgeye erişilemedi');return}
+                  const link=document.createElement('a')
+                  link.href=URL.createObjectURL(await response.blob())
+                  link.download='belge.'+doc.fileUrl.split('.').pop()
+                  link.click()
+                  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+                }}>Belgeyi aç</button>}
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h4 className="font-black text-lg">{doc.fullName || 'Hizmet Veren'}</h4>
                 <p className="text-sm text-[#667085]">{doc.company || '-'} • {doc.profession || '-'}</p>
                 <p className="text-sm mt-1">{doc.documentType}</p>
-                <a href={doc.fileUrl} target="_blank" rel="noreferrer" className="text-[#27C267] text-sm font-black underline">Belgeyi aç</a>
+
               </div>
               <span className={`text-xs px-3 py-1 rounded-full font-black ${doc.status === 'approved' ? 'bg-[#EAF8F0] text-[#15803D]' : doc.status === 'rejected' ? 'bg-red-50 text-red-600' : 'bg-[#FFF4EA] text-[#FF7A00]'}`}>
                 {doc.status === 'approved' ? 'Onaylı' : doc.status === 'rejected' ? 'Reddedildi' : 'Bekliyor'}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 mt-3">
+            <div hidden={doc.status !== "pending"} className={doc.status === "pending" ? "grid grid-cols-2 gap-2 mt-3" : "hidden"}>
               <button onClick={() => setDocumentStatus(doc.id, 'approved')} className="py-3 rounded-2xl bg-[#27C267] text-white font-black">Onayla</button>
               <button onClick={() => setDocumentStatus(doc.id, 'rejected')} className="py-3 rounded-2xl bg-gray-200 text-[#111] font-black">Reddet</button>
             </div>
