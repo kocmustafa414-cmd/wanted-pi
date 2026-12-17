@@ -1,23 +1,42 @@
 'use client'
 import {useEffect,useState} from 'react'
-import {Map,Building2,Home,Car,Laptop,LayoutGrid,SlidersHorizontal} from 'lucide-react'
+import {Globe,ChevronDown,Map,Building2,Home,Car,Laptop,LayoutGrid,SlidersHorizontal} from 'lucide-react'
 import Link from 'next/link'
 import {categories} from '../lib/listings'
 import {normalize,countries,messages,type Preferences} from '../lib/markets'
 
 const icons={land:Map,building:Building2,home:Home,car:Car,tech:Laptop,all:LayoutGrid}
 const key='wanted.markets.v1'
-export default function Listings(){
+function usePreferences(){
  const [prefs,update]=useState(normalize())
- const [show,toggle]=useState(false)
+
  useEffect(()=>{
+   function sync(e:Event){update((e as CustomEvent<Preferences>).detail)}
    try{update(normalize(JSON.parse(localStorage.getItem(key)||'{}')))}catch{ /* Browser storage unavailable. */ }
+   window.addEventListener(key,sync)
+   return ()=>window.removeEventListener(key,sync)
  },[])
  function choose(patch:Partial<Preferences>){
    const next=normalize({...prefs,...patch})
-   update(next)
+   window.dispatchEvent(new CustomEvent(key,{detail:next}))
    try{localStorage.setItem(key,JSON.stringify(next))}catch{ /* Current page only. */ }
  }
+ return {prefs,choose}
+}
+
+export function LanguagePicker({onOpen}:{onOpen:()=>void}){
+ const {prefs,choose}=usePreferences()
+ return <label className="relative flex h-10 shrink-0 items-center gap-1 rounded-full border border-[#d9e8e0] bg-white px-2 text-xs font-bold text-[#12864F] shadow-sm focus-within:ring-2">
+   <Globe size={16}/>{prefs.lang.toUpperCase()}<ChevronDown size={12}/>
+   <select aria-label="Dil / Language" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={prefs.lang} onPointerDown={onOpen} onChange={e=>choose({lang:e.target.value==='en'?'en':'tr'})}>
+    <option value="tr">Türkçe</option><option value="en">English</option>
+   </select>
+ </label>
+}
+
+export default function Listings(){
+ const {prefs,choose}=usePreferences()
+ const [show,toggle]=useState(false)
  const {country,city,lang}=prefs
  const t=messages[lang]
  const control='rounded-lg border border-[#EAECF0] bg-white p-2 w-full min-w-0 text-xs text-[#101828]'

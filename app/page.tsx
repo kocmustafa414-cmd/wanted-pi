@@ -1,10 +1,10 @@
 'use client';
 
-import Listings from '../components/listings';
+import Listings, {LanguagePicker} from '../components/listings';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, Briefcase, Bell, User, ChevronRight, FileText, Star, Home,
-  Building2, Crown, X, ShieldCheck, CheckCircle, Ban, Wallet, Upload, BadgeCheck
+  Building2, Crown, Menu, X, ShieldCheck, CheckCircle, Ban, Wallet, Upload, BadgeCheck
 } from 'lucide-react';
 
 type Role = 'buyer' | 'provider' | 'admin' | null;
@@ -524,6 +524,17 @@ export default function AppPage() {
   const [offerTarget, setOfferTarget] = useState<RequestItem | null>(null);
   const [offerDetail, setOfferDetail] = useState<OfferItem | null>(null);
   const [landingMenuOpen, setLandingMenuOpen] = useState(false);
+  const landingToggle=useRef<HTMLButtonElement>(null)
+  useEffect(()=>{
+    if(!landingMenuOpen)return
+    function escape(e:KeyboardEvent){
+      if(e.key==='Escape'){setLandingMenuOpen(false);landingToggle.current?.focus()}
+    }
+    const overflow=document.body.style.overflow
+    document.body.style.overflow='hidden'
+    document.addEventListener('keydown',escape)
+    return ()=>{document.body.style.overflow=overflow;document.removeEventListener('keydown',escape)}
+  },[landingMenuOpen])
   const [toast, setToast] = useState('');
   const [piPaymentStatus, setPiPaymentStatus] = useState('');
 
@@ -1161,16 +1172,43 @@ useEffect(() => {
       <div className="min-h-screen bg-[radial-gradient(circle_at_top,#EAF8F0_0,#F8FAFC_42%,#EEF2F6_100%)] text-[#141414] px-4 py-4 overflow-hidden">
         <PiDomainValidationHidden />
         <div className="max-w-md mx-auto min-h-[calc(100vh-32px)] flex flex-col relative">
-          <div className="flex items-center justify-between mb-2">
-            <button
-              onClick={() => setLandingMenuOpen(true)}
-              className="w-12 h-12 rounded-2xl bg-white/90 border border-white shadow-[0_12px_30px_rgba(15,23,42,0.10)] flex items-center justify-center text-2xl font-black active:scale-[0.98]"
-              aria-label="Menü"
-            >
-              ☰
+          <header className="relative z-50 mb-2 flex h-12 items-center justify-between gap-1.5" onBlur={e=>{
+            if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget as Node))setLandingMenuOpen(false)
+          }}>
+            {landingMenuOpen&&<div className="fixed inset-0 bg-[#0F172A]/25" onClick={()=>setLandingMenuOpen(false)} />}
+            <div className="relative whitespace-nowrap rounded-full border border-white bg-white/90 px-[clamp(5px,2.5vw,16px)] py-2 text-[clamp(9px,3vw,12px)] font-black text-[#12864F] shadow-sm">Pi + Web3 hizmet pazarı</div>
+            <LanguagePicker onOpen={()=>setLandingMenuOpen(false)}/>
+            <button type="button" ref={landingToggle} aria-label={landingMenuOpen?'Menüyü kapat':'Menü'} aria-expanded={landingMenuOpen} aria-controls="landing-menu"
+              onClick={()=>setLandingMenuOpen(v=>!v)}
+              className="relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-white bg-white text-[#12864F] shadow-sm active:scale-95">
+              {landingMenuOpen?<X size={22}/>:<Menu size={23}/>}
             </button>
-            <div className="px-4 py-2 rounded-full bg-white/80 border border-white shadow-sm text-xs font-black text-[#12864F]">Pi + Web3 hizmet pazarı</div>
-          </div>
+            {landingMenuOpen&&<nav id="landing-menu" aria-label="Wanted.pi Menü"
+              className="absolute inset-x-0 top-full mt-2 overflow-y-auto overscroll-contain rounded-3xl border border-[#d9e8e0] bg-white p-2 shadow-2xl">
+                                <LandingMenuAction title="Hizmet Al" desc="Talep oluştur, usta bul" emoji="🔎" tone="orange" onClick={() => { setLandingMenuOpen(false); setRole('buyer'); setPage('neoHome'); }} />
+                  <LandingMenuAction title="Hizmet Ver" desc="Teklif ver, iş bul" emoji="💼" tone="green" onClick={() => { setLandingMenuOpen(false); setRole('provider'); setPage('providerHome'); }} />
+                  <LandingMenuAction title="Yönetici girişi" desc={adminBusy ? 'Hesap doğrulanıyor…' : 'Pi hesabı ile giriş'} emoji="🔒" tone="green" onClick={loginAdmin} />
+                  <LandingMenuAction title="Şifreler" desc="Giriş ve güvenlik tercihleri" emoji="🔐" tone="purple" onClick={() => alert('Şifreler alanı sonraki güncellemede aktif edilecek.')} />
+                  <LandingMenuAction title="Ödemeler" desc="Pi Cüzdan, IBAN ve ödeme tercihleri" emoji="💳" tone="yellow" onClick={() => alert('Ödemeler alanı sonraki güncellemede aktif edilecek.')} />
+                  <LandingMenuAction title="Arkadaşına tavsiye et" desc="Pi Tarayıcı, Telegram veya WhatsApp ile paylaş" emoji="🔗" tone="blue" onClick={shareWantedApp} />
+                  <LandingMenuAction title="Uygulamayı değerlendir" desc="Kullanma deneyimini değerlendir" emoji="⭐" tone="pink" onClick={() => alert('Değerlendirme alanı sonraki güncellemede aktif edilecek.')} />
+                  <div className="h-px bg-[#d9e8e0] my-1" />
+                  <LandingMenuAction title="Wanted ulaş" desc="Bizimle iletişime geç" emoji="✉️" tone="blue" onClick={() => alert('Wanted ulaş alanı sonraki güncellemede aktif edilecek.')} />
+                  <LandingMenuAction title="Wanted sor" desc="Sık sorulan sorular" emoji="❓" tone="orange" onClick={() => alert('Wanted sor yardımcı alanı sonraki güncellemede aktif edilecek.')} />
+                  <LandingMenuAction title="Reklam ver" desc="Hizmetini daha çok kişiye ulaştır" emoji="📣" tone="pink" onClick={() => alert('Reklam ver alanı sonraki güncellemede aktif edilecek.')} />
+
+                            <div className="pt-3">
+                <WantedShareCard />
+                <PiTestPaymentCard busy={busy} onClick={startPiTestPayment} status={piPaymentStatus} />
+              </div>
+
+            </nav>}
+            <style>{`
+              #landing-menu{max-height:calc(100vh - 88px);max-height:calc(100dvh - 88px - env(safe-area-inset-bottom));scrollbar-width:thin}
+              @media(prefers-reduced-motion:no-preference){#landing-menu{animation:wantedMenuDrop .22s ease-out}}
+              @keyframes wantedMenuDrop{from{opacity:0;transform:translateY(-8px);clip-path:inset(0 0 90% round 24px)}to{opacity:1;transform:none;clip-path:inset(0 round 24px)}}
+            `}</style>
+          </header>
 
           <LandingRoleButton
             title="Hizmet Al"
@@ -1202,36 +1240,7 @@ useEffect(() => {
             <PiTestPaymentCard busy={busy} onClick={startPiTestPayment} status={piPaymentStatus} />
           </div>
 
-          {landingMenuOpen && (
-            <BottomSheet onClose={() => setLandingMenuOpen(false)}>
-              <div className="-m-6 mb-0 rounded-t-[34px] bg-gradient-to-br from-[#0F172A] via-[#111827] to-[#042F2E] p-6 text-white shadow-[0_24px_70px_rgba(15,23,42,0.35)]">
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-14 h-14 rounded-2xl bg-[#2563EB] text-white flex items-center justify-center text-2xl font-black shadow-[0_0_22px_rgba(37,99,235,0.55)]">W</div>
-                  <div>
-                    <h2 className="text-[26px] leading-tight font-black">Wanted.pi Menü</h2>
-                    <p className="text-sm text-white/70">İçindekiler ve hızlı araçlar</p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 gap-3 mb-4">
-                  <LandingMenuAction title="Hizmet Al" desc="Talep oluştur, usta bul" emoji="🔎" tone="orange" onClick={() => { setLandingMenuOpen(false); setRole('buyer'); setPage('neoHome'); }} />
-                  <LandingMenuAction title="Hizmet Ver" desc="Teklif ver, iş bul" emoji="💼" tone="green" onClick={() => { setLandingMenuOpen(false); setRole('provider'); setPage('providerHome'); }} />
-                  <LandingMenuAction title="Yönetici girişi" desc={adminBusy ? 'Hesap doğrulanıyor…' : 'Pi hesabı ile giriş'} emoji="🔒" tone="green" onClick={loginAdmin} />
-                  <LandingMenuAction title="Şifreler" desc="Giriş ve güvenlik tercihleri" emoji="🔐" tone="purple" onClick={() => alert('Şifreler alanı sonraki güncellemede aktif edilecek.')} />
-                  <LandingMenuAction title="Ödemeler" desc="Pi Cüzdan, IBAN ve ödeme tercihleri" emoji="💳" tone="yellow" onClick={() => alert('Ödemeler alanı sonraki güncellemede aktif edilecek.')} />
-                  <LandingMenuAction title="Arkadaşına tavsiye et" desc="Pi Tarayıcı, Telegram veya WhatsApp ile paylaş" emoji="🔗" tone="blue" onClick={shareWantedApp} />
-                  <LandingMenuAction title="Uygulamayı değerlendir" desc="Kullanma deneyimini değerlendir" emoji="⭐" tone="pink" onClick={() => alert('Değerlendirme alanı sonraki güncellemede aktif edilecek.')} />
-                  <div className="h-px bg-white/10 my-1" />
-                  <LandingMenuAction title="Wanted ulaş" desc="Bizimle iletişime geç" emoji="✉️" tone="blue" onClick={() => alert('Wanted ulaş alanı sonraki güncellemede aktif edilecek.')} />
-                  <LandingMenuAction title="Wanted sor" desc="Sık sorulan sorular" emoji="❓" tone="orange" onClick={() => alert('Wanted sor yardımcı alanı sonraki güncellemede aktif edilecek.')} />
-                  <LandingMenuAction title="Reklam ver" desc="Hizmetini daha çok kişiye ulaştır" emoji="📣" tone="pink" onClick={() => alert('Reklam ver alanı sonraki güncellemede aktif edilecek.')} />
-                </div>
-              </div>
-              <div className="pt-5">
-                <WantedShareCard />
-                <PiTestPaymentCard busy={busy} onClick={startPiTestPayment} status={piPaymentStatus} />
-              </div>
-            </BottomSheet>
-          )}
+
 
           {toast && <Toast message={toast} />}
         </div>
@@ -1405,28 +1414,13 @@ function LandingMiniTrust({ label }: any) {
   );
 }
 
-function LandingMenuAction({ title, desc, emoji, tone, onClick }: any) {
-  const tones: any = {
-    blue: 'from-[#0EA5E9] to-[#2563EB]',
-    purple: 'from-[#8B5CF6] to-[#6D28D9]',
-    orange: 'from-[#F97316] to-[#EA580C]',
-    green: 'from-[#22C55E] to-[#15803D]',
-    yellow: 'from-[#FBBF24] to-[#D97706]',
-    pink: 'from-[#EC4899] to-[#BE185D]',
-  };
-  return (
-    <button
-      onClick={onClick}
-      className="w-full rounded-3xl border border-white/10 bg-white/6 p-3 flex items-center gap-3 text-left shadow-sm active:scale-[0.99] hover:bg-white/10 transition-all"
-    >
-      <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${tones[tone] || tones.blue} flex items-center justify-center text-2xl shadow-[0_0_18px_rgba(255,255,255,0.14)]`}>{emoji}</div>
-      <div className="flex-1">
-        <h3 className="text-lg font-black text-white">{title}</h3>
-        <p className="text-xs text-white/65 mt-1 leading-snug">{desc}</p>
-      </div>
-      <ChevronRight size={20} className="text-white/55" />
-    </button>
-  );
+function LandingMenuAction({title,desc,emoji,onClick}:any){
+  return <button type="button" onClick={onClick} className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-[#EAF8F0] focus-visible:bg-[#EAF8F0]">
+    <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#EAF8F0] text-base">{emoji}</span>
+    <span className="flex-1"><span className="block text-sm font-bold text-[#101828]">{title}</span>
+    <span className="block text-[11px] leading-4 text-[#667085]">{desc}</span></span>
+    <ChevronRight size={16} color="#12864F"/>
+  </button>
 }
 
 function WantedShareCard() {
