@@ -10,6 +10,8 @@ async function mock(url,options){
  assert.ok(url.startsWith(env.WANTED_TESTNET_SUPABASE_URL+'/'))
  assert.ok(!options.headers.Authorization)
  calls.push([url,options])
+ if(url.endsWith('/rpc/wanted_service_v1')||url.endsWith('/rpc/wanted_profile_v2'))
+  return Response.json({profile:[{fullName:'QA',tcNo:'legacy',iban:'legacy',phone:'legacy',piWallet:'legacy'}]})
  return Response.json([])
 }
 const handler={}
@@ -24,16 +26,26 @@ async function send(body,auth=true,site=origin){
  return handler.POST(req)
 }
 async function run(){
- const data={table:'wanted_profiles',payload:{name:'QA'}}
+ const data={op:'profile',mode:'buyer',args:{fullName:'QA',phone:'000',services:[],owner_uid:'spoof'}}
  assert.equal((await send(data,false)).status,401)
  assert.equal((await send(data,true,'https://invalid.example')).status,403)
  assert.equal((await send(data)).status,503)
  env.WANTED_TESTNET_STORAGE_KEY='sb_secret_'+'dummy'
  for(const table of ['wanted_documents','wanted_escrows','wanted_wallets','market_listings'])
-  assert.equal((await send({...data,table})).status,400)
+  assert.equal((await send({table,payload:{}})).status,400)
  assert.equal(calls.length,0)
- assert.equal((await send(data)).status,201)
- const owner=JSON.parse(calls[0][1].body).owner_uid
+ const saved=await send({...data,args:{...data.args,iban:'blocked',tcNo:'blocked',piWallet:'blocked'}})
+ assert.equal(saved.status,200)
+ assert.ok(calls[0][0].endsWith('/rpc/wanted_profile_v2'))
+ assert.deepEqual((await saved.json()).state.profile,[{fullName:'QA'}])
+ const {who:owner,args}=JSON.parse(calls[0][1].body)
+ assert.ok(['iban','tcNo','phone','piWallet'].every(key=>!(key in args)))
+ assert.ok(owner&&!args.owner_uid)
+ for(const op of ['wallet','approve','payment','escrow','__proto__'])assert.equal((await send({...data,op})).status,400)
+ for(const op of ['offer','review','message','select','complete','ignore'])assert.equal((await send({...data,op,args:{id:-1}})).status,400)
+ assert.equal((await send({...data,op:'request',args:{job:'Demo',title:'Test',phone:'private',status:'completed'}})).status,200)
+ assert.ok(!JSON.parse(calls.at(-1)[1].body).args.phone)
+ assert.ok(!JSON.parse(calls.at(-1)[1].body).args.status)
  const f=new FormData()
  f.set('full_name','Synthetic')
  f.set('document_type','QA')

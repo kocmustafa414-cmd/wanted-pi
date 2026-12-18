@@ -129,9 +129,7 @@ type Profile = {
   fullName: string;
   phone: string;
   location: string;
-  tcNo: string;
   piWallet: string;
-  iban: string;
   company: string;
   profession: string;
   certificates: string;
@@ -143,17 +141,6 @@ type Profile = {
 
 
 
-const STORAGE_KEY = 'wanted-varan21-documents-market';
-const PERMANENT_STORAGE_KEY = 'wanted-permanent-user-state';
-const STORAGE_FALLBACK_KEYS = [
-  'wanted-permanent-user-state',
-  'wanted-varan21-documents-market',
-  'wanted-varan22-reviews-market',
-  'wanted-varan20-live-market',
-  'wanted-varan19-supabase-cloud',
-  'wanted-varan16-demo-market',
-];
-// Pi authentication gate removed: app opens directly; payments/auth can be added later.
 const PI_DOMAIN_VALIDATION_KEY = '5d6aae9c8501a69ffca438a3612d8ee8b1fb3947ebfe2f5f301a376a13f1331c8434bb7755fe10a8564f0e71dcbc93972afd0fa6717d8050e0e8f8143436a87c';
 const OFFER_FEE_PI = 0.314;
 const DEMO_PI_TL = 35;
@@ -422,9 +409,7 @@ const defaultProfile: Profile = {
   fullName: '',
   phone: '',
   location: '',
-  tcNo: '',
   piWallet: '',
-  iban: '',
   company: '',
   profession: '',
   certificates: '',
@@ -433,77 +418,12 @@ const defaultProfile: Profile = {
   services: [],
 };
 
-function makeDemoRequests(): RequestItem[] {
-  const places = ['İstanbul Kadıköy', 'İstanbul Maltepe', 'Ankara Çankaya', 'İzmir Karşıyaka', 'Bursa Nilüfer'];
-  const desc = [
-    'Acil destek arıyorum, uygun teklif bekliyorum.',
-    'Bu hafta içinde hizmet almak istiyorum.',
-    'Deneyimli ve güvenilir hizmet veren arıyorum.',
-    'Fiyat ve müsaitlik bilgisi rica ederim.',
-    'Kaliteli ve hızlı çözüm bekliyorum.',
-  ];
-  const budgets = ['750 TL', '1.500 TL', '3.000 TL', '5.000 TL', '12.000 TL'];
-  let id = 1000;
-  const selected = allServices.slice(0, 20); // 20 hizmet x 5 talep = 100 demo talep
-  const out: RequestItem[] = [];
-
-  selected.forEach((service) => {
-    for (let i = 0; i < 5; i += 1) {
-      out.push({
-        id: id++,
-        serviceId: service.id,
-        title: `${service.title} talebi`,
-        sector: service.sector,
-        job: service.title,
-        name: `Demo Müşteri ${i + 1}`,
-        phone: `05${Math.floor(100000000 + Math.random() * 899999999)}`,
-        location: places[i % places.length],
-        budget: budgets[(i + service.title.length) % budgets.length],
-        date: `2026-06-${String(10 + i).padStart(2, '0')}`,
-        description: `${service.title} için ${desc[i]}`,
-        status: 'open',
-        demo: true,
-        owner: 'demo',
-      });
-    }
-  });
-
-  return out;
-}
-
-
-function getReviewStats(reviews: ReviewItem[], providerKey = 'provider-demo') {
-  const providerReviews = reviews.filter((r) => r.providerKey === providerKey);
+function getReviewStats(reviews: ReviewItem[]) {
+  const providerReviews = reviews;
   const count = providerReviews.length;
   const avg = count ? Number((providerReviews.reduce((sum, r) => sum + Number(r.stars || 0), 0) / count).toFixed(1)) : 0;
   return { count, avg, reviews: providerReviews };
 }
-
-function isProfileFilled(profile?: Partial<Profile> | null) {
-  return Boolean(profile && (profile.fullName || profile.phone || profile.location || profile.company || profile.profession || profile.piWallet || profile.iban || (profile.services && profile.services.length)));
-}
-
-function mergeProfileSafe(current: Profile, incoming?: Partial<Profile> | null): Profile {
-  if (!incoming) return current;
-  if (!isProfileFilled(incoming) && isProfileFilled(current)) return current;
-  return { ...current, ...incoming, services: Array.isArray(incoming.services) ? incoming.services : current.services };
-}
-
-function buildSafeSnapshot(state: any) {
-  return {
-    role: state.role === "buyer" || state.role === "provider" ? state.role : null,
-    page: state.page === 'adminHome' ? 'neoHome' : state.page || 'neoHome',
-    profile: mergeProfileSafe(defaultProfile, state.profile || {}),
-    requests: Array.isArray(state.requests) && state.requests.length ? state.requests : makeDemoRequests(),
-    offers: Array.isArray(state.offers) ? state.offers : [],
-    jobs: Array.isArray(state.jobs) ? state.jobs : [],
-    messages: Array.isArray(state.messages) ? state.messages : [],
-    documents: Array.isArray(state.documents) ? state.documents : [],
-    reviews: Array.isArray(state.reviews) ? state.reviews : [],
-    escrows: Array.isArray(state.escrows) ? state.escrows : [],
-  };
-}
-
 
 export default function AppPage() {
   const [hydrated, setHydrated] = useState(false);
@@ -511,7 +431,7 @@ export default function AppPage() {
   const [page, setPage] = useState<Page>('neoHome');
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState<Profile>(defaultProfile);
-  const [requests, setRequests] = useState<RequestItem[]>(makeDemoRequests());
+  const [requests, setRequests] = useState<RequestItem[]>([]);
   const [offers, setOffers] = useState<OfferItem[]>([]);
   const [jobs, setJobs] = useState<JobItem[]>([]);
   const [messages, setMessages] = useState<MessageItem[]>([]);
@@ -538,54 +458,12 @@ export default function AppPage() {
   const [toast, setToast] = useState('');
   const [piPaymentStatus, setPiPaymentStatus] = useState('');
 
-  const buyerReady = Boolean(profile.fullName && profile.phone && profile.location);
-  const providerReady = Boolean(profile.fullName && profile.phone && profile.company && profile.profession);
+  const buyerReady = Boolean(profile.fullName && profile.location);
+  const providerReady = Boolean(profile.fullName && profile.company && profile.profession);
   const [providerVerified,setProviderVerified]=useState(false)
-  const providerRating = useMemo(() => getReviewStats(reviews, 'provider-demo'), [reviews]);
+  const providerRating = useMemo(() => getReviewStats(reviews), [reviews]);
 
-useEffect(() => {
-    try {
-      let parsedData: any = null;
-
-      for (const key of STORAGE_FALLBACK_KEYS) {
-        const saved = localStorage.getItem(key);
-        if (saved) {
-          parsedData = JSON.parse(saved);
-          break;
-        }
-      }
-
-      if (parsedData) {
-        const data = parsedData;
-        if (data.role === 'buyer' || data.role === 'provider') setRole(data.role);
-        if (data.page && data.page !== 'adminHome') setPage(data.page);
-        const safe = buildSafeSnapshot(data);
-        if (safe.profile) setProfile(safe.profile);
-        if (Array.isArray(safe.requests) && safe.requests.length) setRequests(safe.requests);
-        if (Array.isArray(safe.offers)) setOffers(safe.offers);
-        if (Array.isArray(safe.jobs)) setJobs(safe.jobs);
-        if (Array.isArray(safe.messages)) setMessages(safe.messages);
-        if (Array.isArray(safe.documents)) setDocuments(safe.documents);
-        if (Array.isArray(safe.reviews)) setReviews(safe.reviews);
-        if (Array.isArray(safe.escrows)) setEscrows(safe.escrows);
-
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
-        localStorage.setItem(PERMANENT_STORAGE_KEY, JSON.stringify(safe));
-      }
-    } catch {}
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    const previousRaw = localStorage.getItem(PERMANENT_STORAGE_KEY) || localStorage.getItem(STORAGE_KEY);
-    let previous: any = {};
-    try { previous = previousRaw ? JSON.parse(previousRaw) : {}; } catch {}
-    const safeProfile = isProfileFilled(profile) ? profile : mergeProfileSafe(defaultProfile, previous.profile || {});
-    const snapshot = { role: role === 'admin' ? null : role, page: page === 'adminHome' ? 'neoHome' : page, profile: safeProfile, requests, offers, jobs, messages, documents, reviews, escrows };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-    localStorage.setItem(PERMANENT_STORAGE_KEY, JSON.stringify(snapshot));
-  }, [hydrated, role, page, profile, requests, offers, jobs, messages, documents, reviews, escrows]);
+  useEffect(()=>{setHydrated(true)},[])
 
   const filteredServices = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -742,250 +620,109 @@ useEffect(() => {
     setProfile((prev) => ({ ...prev, [key]: value }));
   }
 
-  function createRequest(form: any) {
-    if (!selectedService) return;
-    if (!buyerReady) {
-      showToast(t.completeProfile);
-      setPage('profile');
-      return;
-    }
-
-    const newRequest: RequestItem = {
-      id: Date.now(),
-      serviceId: selectedService.id,
-      title: `${selectedService.title} talebi`,
-      sector: selectedService.sector,
-      job: selectedService.title,
-      name: profile.fullName,
-      phone: profile.phone,
-      location: profile.location,
-      budget: form.budget,
-      date: form.date,
-      description: form.description,
-      status: 'open',
-      owner: 'me',
-    };
-
-    setRequests((prev) => [newRequest, ...prev]);
-    setSelectedService(null);
-    setPage('jobs');
-    showToast(t.dbSaved);
-
-    supabaseInsert('wanted_requests', {
-      user_key: 'buyer-demo',
-      title: newRequest.title,
-      sector: newRequest.sector,
-      job: newRequest.job,
-      name: newRequest.name,
-      phone: newRequest.phone,
-      location: newRequest.location,
-      budget: newRequest.budget,
-      request_date: newRequest.date,
-      description: newRequest.description,
-      status: newRequest.status,
-    });
+  const serviceToken=useRef('')
+  const pendingService=useRef(false)
+  const generation=useRef(0)
+  function leaveService(){
+    generation.current++
+    serviceToken.current=''
+    setProfile(defaultProfile);setProviderVerified(false);setRequests([]);setOffers([])
+    setJobs([]);setMessages([]);setReviews([]);setDocuments([]);setEscrows([])
+    setMessageDrafts({});setOfferTarget(null);setOfferDetail(null);setSelectedService(null)
+    setReviewTarget(null);setQuery('');setRole(null);setPage('neoHome')
   }
-
-  function createOffer(form: any) {
-    if (!offerTarget) return;
-    if (!providerReady) {
-      showToast(t.completeProvider);
-      setPage('providerHome');
-      return;
-    }
-
-    const newOffer: OfferItem = {
-      id: Date.now(),
-      requestId: offerTarget.id,
-      requestTitle: offerTarget.title,
-      sector: offerTarget.sector,
-      job: offerTarget.job,
-      providerName: profile.fullName,
-      phone: profile.phone,
-      company: profile.company,
-      experience: profile.experience,
-      certificate: profile.certificates,
-      price: form.price,
-      message: form.message,
-      status: 'pending',
-      feePaid: `${OFFER_FEE_PI} Pi (~₺${OFFER_FEE_TL})`,
-    };
-
-    setOffers((prev) => [newOffer, ...prev]);
-    setRequests((prev) => prev.map((r) => r.id === offerTarget.id ? { ...r, status: 'offer_waiting' } : r));
-    setOfferTarget(null);
-    setPage('offers');
-    showToast(t.offerSaved);
-
-    supabaseInsert('wanted_offers', {
-      user_key: 'provider-demo',
-      request_id: newOffer.requestId,
-      request_title: newOffer.requestTitle,
-      sector: newOffer.sector,
-      job: newOffer.job,
-      name: newOffer.providerName,
-      phone: newOffer.phone,
-      company: newOffer.company,
-      certificate: newOffer.certificate,
-      experience: newOffer.experience,
-      price: newOffer.price,
-      description: newOffer.message,
-      fee_paid: newOffer.feePaid,
-      status: newOffer.status,
-    });
-  }
-
-  function selectOffer(id: number) {
-    const selected = offers.find((x) => x.id === id);
-    if (!selected) return;
-
-    setOffers((prev) => prev.map((o) => {
-      if (o.id === id) return { ...o, status: 'selected' };
-      if (selected && o.requestId === selected.requestId) return { ...o, status: 'ignored' };
-      return o;
-    }));
-
-    setRequests((prev) => prev.map((r) => r.id === selected.requestId ? { ...r, status: 'in_progress' } : r));
-
-    const newJob: JobItem = {
-      id: Date.now(),
-      requestId: selected.requestId,
-      offerId: selected.id,
-      buyerKey: 'buyer-demo',
-      providerKey: 'provider-demo',
-      title: selected.requestTitle,
-      providerName: selected.providerName,
-      company: selected.company,
-      price: selected.price,
-      status: 'started',
-      startedAt: new Date().toISOString(),
-    };
-
-    setJobs((prev) => prev.some((j) => j.offerId === selected.id) ? prev : [newJob, ...prev]);
-
-    const newEscrow: EscrowItem = {
-      id: Date.now() + 1,
-      jobId: newJob.id,
-      requestId: selected.requestId,
-      offerId: selected.id,
-      buyerKey: newJob.buyerKey,
-      providerKey: newJob.providerKey,
-      amount: selected.price || '0',
-      currency: 'Pi',
-      paymentMethod: 'Demo Escrow',
-      status: 'pending_funding',
-      createdAt: new Date().toISOString(),
-    };
-    setEscrows((prev) => prev.some((e) => e.offerId === selected.id) ? prev : [newEscrow, ...prev]);
-    showToast(t.selected);
-
-    supabaseInsert('wanted_escrows', {
-      job_id: String(newEscrow.jobId),
-      request_id: String(newEscrow.requestId),
-      offer_id: String(newEscrow.offerId),
-      buyer_key: newEscrow.buyerKey,
-      provider_key: newEscrow.providerKey,
-      amount: newEscrow.amount,
-      currency: newEscrow.currency,
-      status: newEscrow.status,
-      payment_method: newEscrow.paymentMethod,
-    });
-
-    supabaseInsert('wanted_jobs', {
-      request_id: String(newJob.requestId),
-      offer_id: String(newJob.offerId),
-      buyer_key: newJob.buyerKey,
-      provider_key: newJob.providerKey,
-      title: newJob.title,
-      status: newJob.status,
-    });
-  }
-
-  function completeJob(jobId: number) {
-    const job = jobs.find((j) => j.id === jobId);
-    setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: 'completed', completedAt: new Date().toISOString() } : j));
-    if (job) {
-      setRequests((prev) => prev.map((r) => r.id === job.requestId ? { ...r, status: 'completed' } : r));
-      setOffers((prev) => prev.map((o) => o.id === job.offerId ? { ...o, status: 'completed' } : o));
-      supabaseInsert('wanted_jobs', {
-        request_id: String(job.requestId),
-        offer_id: String(job.offerId),
-        buyer_key: job.buyerKey,
-        provider_key: job.providerKey,
-        title: job.title,
-        status: 'completed',
-        completed_at: new Date().toISOString(),
-      });
-    }
-    showToast(t.jobCompleted);
-    if (job && role === 'buyer') {
-      setReviewTarget({ ...job, status: 'completed', completedAt: new Date().toISOString() });
-    }
-  }
-
-  function submitReview(stars: number, comment: string) {
-    if (!reviewTarget) return;
-    const review: ReviewItem = {
-      id: Date.now(),
-      jobId: reviewTarget.id,
-      providerKey: reviewTarget.providerKey || 'provider-demo',
-      buyerKey: reviewTarget.buyerKey || 'buyer-demo',
-      stars,
-      comment,
-      jobTitle: reviewTarget.title,
-      providerName: reviewTarget.providerName,
-      createdAt: new Date().toISOString(),
-    };
-    setReviews((prev) => [review, ...prev]);
-    setReviewTarget(null);
-    showToast(t.reviewSaved);
-
-    supabaseInsert('wanted_reviews', {
-      provider_key: review.providerKey,
-      buyer_key: review.buyerKey,
-      stars: review.stars,
-      comment: `${review.jobTitle} — ${review.comment}`,
-    });
-  }
-
-  function sendMessage(jobId: number) {
-    const text = (messageDrafts[jobId] || '').trim();
-    if (!text) return;
-    const job = jobs.find((j) => j.id === jobId);
-    const newMessage: MessageItem = {
-      id: Date.now(),
-      jobId,
-      senderKey: role === 'provider' ? 'provider-demo' : 'buyer-demo',
-      receiverKey: role === 'provider' ? 'buyer-demo' : 'provider-demo',
-      message: text,
-      createdAt: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, newMessage]);
-    setMessageDrafts((prev) => ({ ...prev, [jobId]: '' }));
-    supabaseInsert('wanted_messages', {
-      job_id: String(jobId),
-      sender_key: newMessage.senderKey,
-      receiver_key: newMessage.receiverKey,
-      message: newMessage.message,
-    });
-    if (job) showToast('Mesaj gönderildi');
-  }
-
   async function providerRequest(body:FormData|string){
-    await ensurePiSdkReady()
-    const session=await window.Pi!.authenticate(['username'],()=>{})
-    const headers=new Headers({Authorization:'Bearer '+session.accessToken})
+    const token=serviceToken.current
+    if(!token)throw Error('session')
+    const headers=new Headers({Authorization:'Bearer '+token})
     if(typeof body==='string')headers.set('Content-Type','application/json')
-    const res=await fetch('/api/provider',{method:'POST',redirect:'error',headers,body})
+    const res=await fetch('/api/provider',{method:'POST',redirect:'error',headers,body,cache:'no-store',signal:AbortSignal.timeout(35000)})
+    if(token!==serviceToken.current)throw Error('session')
+    if(res.status===401){leaveService();throw Error('session')}
     if(!res.ok)throw Error('provider')
     const result=await res.json()
-    setProviderVerified(result.verified===true)
+    if(token!==serviceToken.current)throw Error('session')
+    if(typeof result.verified==='boolean')setProviderVerified(result.verified)
     return result
   }
-  async function supabaseInsert(table:string,payload:unknown){
-    if(table==='wanted_escrows')return // Never accept client assertions of payment
-    try{await providerRequest(JSON.stringify({table,payload}))}
-    catch{showToast('Sunucuya kaydedilemedi. Değişiklik yalnızca bu cihazda.')}
+  async function syncService(op:string,args:object={},mode=role,initial=false){
+    if(pendingService.current&&op!=='state'){showToast('İşlem sürüyor, lütfen tekrar deneyin.');return false}
+    if(pendingService.current||!(mode==='buyer'||mode==='provider'))return false
+    pendingService.current=true
+    const epoch=generation.current
+    try{
+      if(initial){
+        await ensurePiSdkReady()
+        const session=await window.Pi!.authenticate(['username'],()=>{})
+        if(!session.accessToken||generation.current!==epoch)throw Error('session')
+        serviceToken.current=session.accessToken
+      }
+      const {state}=await providerRequest(JSON.stringify({op,mode,args}))
+      if(!state||generation.current!==epoch)return false
+      if(initial||op==='profile')setProfile({...defaultProfile,...state.profile?.[0]})
+      if(state.documents)setDocuments(state.documents.map((d:DocumentItem,i:number)=>({...d,id:i+1,fileName:d.documentType})))
+      setRequests(state.request||[]);setOffers(state.offer||[]);setJobs(state.job||[])
+      setMessages(state.message||[]);setReviews(state.review||[])
+      // Demo escrow state never authorizes a payment or leaves this session.
+      setEscrows(old=>(state.job||[]).map((job:JobItem)=>old.find(e=>e.jobId===job.id)||{
+        id:job.id,jobId:job.id,requestId:job.requestId,offerId:job.offerId,buyerKey:'buyer',providerKey:'provider',
+        amount:job.price,currency:'Pi',paymentMethod:'Demo Escrow',status:'pending_funding',createdAt:job.startedAt
+      }))
+      if(initial){setRole(mode);setPage(mode==='buyer'?'neoHome':'providerHome')}
+      return true
+    }catch{
+      if(initial)serviceToken.current=''
+      showToast(initial||!serviceToken.current?'Pi Browser ile yeniden giriş yapın.':'İşlem doğrulanamadı. Bağlantıyı kontrol edip tekrar deneyin.')
+      return false
+    }finally{pendingService.current=false;if(initial)setPiPaymentStatus('')}
+  }
+  useEffect(()=>{
+    if(!serviceToken.current||!['jobs','offers'].includes(page)||!role||role==='admin')return
+    const refresh=()=>{if(document.visibilityState==='visible')void syncService('state',{},role)}
+    refresh()
+    const timer=setInterval(refresh,30000)
+    window.addEventListener('focus',refresh)
+    return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh)}
+  },[role,page])
+  async function createRequest(form:any){
+    if(!selectedService||!buyerReady)return
+    const item={serviceId:selectedService.id,title:selectedService.title+' talebi',sector:selectedService.sector,
+      job:selectedService.title,location:profile.location,budget:form.budget,date:form.date,description:form.description}
+    if(await syncService('request',item)){setSelectedService(null);setPage('jobs');showToast('Talep kaydedildi')}
+  }
+  async function createOffer(form:any){
+    if(!offerTarget)return
+    if(!providerReady){showToast(t.completeProvider);setOfferTarget(null);setPage('providerHome');return}
+    if(await syncService('offer',{id:offerTarget.id,price:form.price,message:form.message})){
+      setOfferTarget(null);setPage('offers');showToast('Teklif gönderildi')
+    }
+  }
+  async function selectOffer(id:number){
+    if(await syncService('select',{id})){setOfferDetail(null);setPage('jobs');showToast('Teklif seçildi')}
+  }
+  async function completeJob(id:number){
+    const job=jobs.find(j=>j.id===id)
+    if(await syncService('complete',{id})){
+      showToast(t.jobCompleted)
+      if(job&&role==='buyer')setReviewTarget({...job,status:'completed'})
+    }
+  }
+  async function submitReview(stars:number,comment:string){
+    if(reviewTarget&&await syncService('review',{id:reviewTarget.id,stars,comment})){
+      setReviewTarget(null);showToast('Değerlendirme kaydedildi')
+    }
+  }
+  async function sendMessage(jobId:number){
+    const message=messageDrafts[jobId]?.trim()
+    if(message&&await syncService('message',{id:jobId,message}))
+      setMessageDrafts(old=>({...old,[jobId]:''}))
+  }
+  async function ignoreOffer(id:number){
+    if(await syncService('ignore',{id})){setOfferDetail(null);showToast(t.ignored)}
+  }
+  async function saveProfile(){
+    if(!profile.fullName.trim()){showToast(t.completeProfile);return}
+    if(await syncService('profile',profile))showToast('Profil kaydedildi')
   }
 
   async function submitDocument(file: File, documentType: string, serviceTitle?: string) {
@@ -1010,7 +747,7 @@ useEffect(() => {
         userKey,
         role: 'provider',
         fullName: profile.fullName,
-        phone: profile.phone,
+        phone: '',
         company: profile.company,
         profession: serviceTitle || profile.profession,
         documentType,
@@ -1022,7 +759,7 @@ useEffect(() => {
       setDocuments((prev) => [newDocument, ...prev]);
       updateProfile('certificates', uploaded.fileName);
 
-      showToast('Belge yüklendi, admin onayı bekliyor');
+      showToast('Belge yüklendi, admin onayı bekliyor');return true
     } catch (error) {
       console.log('Document upload error:', error);
       showToast('Belge yüklenemedi. Pi girişini, dosya türünü ve boyutunu kontrol et.');
@@ -1119,50 +856,8 @@ useEffect(() => {
         disputedAt: status === 'disputed' ? now : e.disputedAt,
       };
     }));
-    const escrow = escrows.find((e) => e.jobId === jobId);
-    if (escrow) {
-      supabaseInsert('wanted_escrows', {
-        job_id: String(escrow.jobId),
-        request_id: String(escrow.requestId),
-        offer_id: String(escrow.offerId),
-        buyer_key: escrow.buyerKey,
-        provider_key: escrow.providerKey,
-        amount: escrow.amount,
-        currency: escrow.currency,
-        status,
-        payment_method: escrow.paymentMethod,
-        buyer_note: note || '',
-        funded_at: status === 'funded' ? now : undefined,
-        released_at: status === 'released' ? now : undefined,
-        disputed_at: status === 'disputed' ? now : undefined,
-      });
-    }
+
     showToast(status === 'funded' ? 'Demo ödeme güvenli havuza alındı' : status === 'released' ? 'Ödeme serbest bırakıldı' : status === 'disputed' ? 'Sorun bildirildi' : 'Escrow güncellendi');
-  }
-
-  function ignoreOffer(id: number) {
-    setOffers((prev) => prev.map((o) => o.id === id ? { ...o, status: 'ignored' } : o));
-    showToast(t.ignored);
-  }
-
-  function saveProfile() {
-    showToast('Profil kaydedildi');
-    supabaseInsert('wanted_profiles', {
-      user_key: `${role || 'user'}-demo`,
-      role,
-      full_name: profile.fullName,
-      phone: profile.phone,
-      tc_no: profile.tcNo,
-      pi_wallet: profile.piWallet,
-      location: profile.location,
-      company: profile.company,
-      profession: profile.profession,
-      certificates: profile.certificates,
-      experience: profile.experience,
-      about: profile.about,
-      iban: profile.iban,
-      payment_preference: 'Pi Wallet',
-    });
   }
 
   if (!hydrated) return <div className="min-h-screen bg-white flex items-center justify-center font-black">Wanted.pi yükleniyor...</div>;
@@ -1185,11 +880,11 @@ useEffect(() => {
             </button>
             {landingMenuOpen&&<nav id="landing-menu" aria-label="Wanted.pi Menü"
               className="absolute inset-x-0 top-full mt-2 overflow-y-auto overscroll-contain rounded-3xl border border-[#d9e8e0] bg-white p-2 shadow-2xl">
-                                <LandingMenuAction title="Hizmet Al" desc="Talep oluştur, usta bul" emoji="🔎" tone="orange" onClick={() => { setLandingMenuOpen(false); setRole('buyer'); setPage('neoHome'); }} />
-                  <LandingMenuAction title="Hizmet Ver" desc="Teklif ver, iş bul" emoji="💼" tone="green" onClick={() => { setLandingMenuOpen(false); setRole('provider'); setPage('providerHome'); }} />
+                                <LandingMenuAction title="Hizmet Al" desc="Talep oluştur, usta bul" emoji="🔎" tone="orange" onClick={() => { setLandingMenuOpen(false); void syncService('state',{},'buyer',true); }} />
+                  <LandingMenuAction title="Hizmet Ver" desc="Teklif ver, iş bul" emoji="💼" tone="green" onClick={() => { setLandingMenuOpen(false); void syncService('state',{},'provider',true); }} />
                   <LandingMenuAction title="Yönetici girişi" desc={adminBusy ? 'Hesap doğrulanıyor…' : 'Pi hesabı ile giriş'} emoji="🔒" tone="green" onClick={loginAdmin} />
                   <LandingMenuAction title="Şifreler" desc="Giriş ve güvenlik tercihleri" emoji="🔐" tone="purple" onClick={() => alert('Şifreler alanı sonraki güncellemede aktif edilecek.')} />
-                  <LandingMenuAction title="Ödemeler" desc="Pi Cüzdan, IBAN ve ödeme tercihleri" emoji="💳" tone="yellow" onClick={() => alert('Ödemeler alanı sonraki güncellemede aktif edilecek.')} />
+                  <LandingMenuAction title="Ödemeler" desc="Testnet ödeme ekranına git" emoji="💳" tone="yellow" onClick={() => {setLandingMenuOpen(false);document.getElementById('test-payment')?.scrollIntoView({block:'center'})}} />
                   <LandingMenuAction title="Arkadaşına tavsiye et" desc="Pi Tarayıcı, Telegram veya WhatsApp ile paylaş" emoji="🔗" tone="blue" onClick={shareWantedApp} />
                   <LandingMenuAction title="Uygulamayı değerlendir" desc="Kullanma deneyimini değerlendir" emoji="⭐" tone="pink" onClick={() => alert('Değerlendirme alanı sonraki güncellemede aktif edilecek.')} />
                   <div className="h-px bg-[#d9e8e0] my-1" />
@@ -1215,7 +910,7 @@ useEffect(() => {
             desc="Usta, uzman veya çalışan bul. Talep oluştur, teklifleri karşılaştır."
             icon={<Search size={28} />}
             tone="buyer"
-            onClick={() => { setRole('buyer'); setPage('neoHome'); }}
+            onClick={() => { void syncService('state',{},'buyer',true); }}
           />
 
           <LandingWantedCenter />
@@ -1225,7 +920,7 @@ useEffect(() => {
             desc="Profilini oluştur, işlere teklif ver, Pi destekli pazarda görünür ol."
             icon={<Building2 size={28} />}
             tone="provider"
-            onClick={() => { setRole('provider'); setPage('providerHome'); }}
+            onClick={() => { void syncService('state',{},'provider',true); }}
           />
 
           <Listings />
@@ -1250,15 +945,15 @@ useEffect(() => {
 
   if (role === 'provider') {
     return (
-      <Shell t={t} role={role} setRole={setRole} setPage={setPage}>
+      <Shell t={t} role={role} setRole={leaveService} setPage={setPage}>
         {page === 'providerHome' && <ProviderHome t={t} profile={profile} providerReady={providerReady} providerVerified={providerVerified} providerRating={providerRating} documents={documents} reviews={reviews} updateProfile={updateProfile} saveProfile={saveProfile} submitDocument={submitDocument} />}
         {page === 'jobs' && <ProviderJobs t={t} requests={providerVisibleRequests} onOffer={setOfferTarget} />}
         {page === 'offers' && <ProviderOffers t={t} offers={offers} jobs={jobs} messages={messages} messageDrafts={messageDrafts} setMessageDrafts={setMessageDrafts} sendMessage={sendMessage} completeJob={completeJob} />}
         {page === 'notifications' && <Notifications />}
         {page === 'profile' && <ProfilePage t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
-        {page === 'providerSettings' && <ProviderSettingsPage t={t} profile={profile} setPage={setPage} setRole={setRole} />}
-        {page === 'serviceAdd' && <ServiceAddPage t={t} profile={profile} documents={documents} updateProfile={updateProfile} showToast={showToast} submitDocument={submitDocument} />}
-      {page === 'settings' && <BuyerSettingsPage t={t} profile={profile} setPage={setPage} setRole={setRole} />}
+        {page === 'providerSettings' && <ProviderSettingsPage t={t} profile={profile} setPage={setPage} setRole={leaveService} />}
+        {page === 'serviceAdd' && <ServiceAddPage saveServices={(services:string[])=>syncService('profile',{...profile,services})} t={t} profile={profile} documents={documents} updateProfile={updateProfile} showToast={showToast} submitDocument={submitDocument} />}
+      {page === 'settings' && <BuyerSettingsPage t={t} profile={profile} setPage={setPage} setRole={leaveService} />}
         <BottomNav role={role} page={page} setPage={setPage} t={t} />
 
         {offerTarget && (
@@ -1282,7 +977,7 @@ useEffect(() => {
   }
 
   return (
-    <Shell t={t} role={role} setRole={setRole} setPage={setPage}>
+    <Shell t={t} role={role} setRole={leaveService} setPage={setPage}>
       {page === 'neoHome' && (
         <BuyerNeoHome
           t={t}
@@ -1299,7 +994,7 @@ useEffect(() => {
       {page === 'offers' && <BuyerIncomingOffers t={t} offers={offers} jobs={jobs} messages={messages} reviews={reviews} messageDrafts={messageDrafts} setMessageDrafts={setMessageDrafts} sendMessage={sendMessage} completeJob={completeJob} onReview={setReviewTarget} selectOffer={selectOffer} ignoreOffer={ignoreOffer} />}
       {page === 'notifications' && <Notifications />}
       {page === 'profile' && <ProfilePage t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
-      {page === 'settings' && <BuyerSettingsPage t={t} profile={profile} setPage={setPage} setRole={setRole} />}
+      {page === 'settings' && <BuyerSettingsPage t={t} profile={profile} setPage={setPage} setRole={leaveService} />}
 
       {selectedService && (
         <BottomSheet onClose={() => setSelectedService(null)}>
@@ -1449,7 +1144,7 @@ function PiTestPaymentCard({ onClick, status, busy }: { onClick: () => void; sta
       <div className="flex items-start gap-3">
         <div className="w-12 h-12 rounded-2xl bg-[#27C267] text-white flex items-center justify-center font-black">π</div>
         <div className="flex-1">
-          <h3 className="font-black text-[#101828] text-lg">Pi Test Ödeme</h3>
+          <h3 id="test-payment" className="font-black text-[#101828] text-lg">Pi Test Ödeme</h3>
           <p className="text-sm text-[#667085] mt-1">Önce bekleyen işlem kontrol edilir. Yeni ödeme için ayrıca onay vermen gerekir.</p>
         </div>
       </div>
@@ -1717,7 +1412,7 @@ function RequiredProfile({ t, onGoProfile }: any) {
     <div className="space-y-4">
       <div className="w-16 h-16 rounded-3xl bg-[#FFF4EA] text-[#FF7A00] flex items-center justify-center"><User size={32} /></div>
       <h2 className="text-[24px] leading-tight font-black text-[#101828]">{t.completeProfile}</h2>
-      <p className="text-[#667085]">Ad soyad, telefon ve konum bilgisi tamamlanınca talep oluşturabilirsin.</p>
+      <p className="text-[#667085]">Ad soyad ve konum bilgisi tamamlanınca talep oluşturabilirsin.</p>
       <button onClick={onGoProfile} className="w-full py-4 rounded-2xl bg-[#27C267] text-white font-black">Profili Doldur</button>
     </div>
   );
@@ -1816,9 +1511,9 @@ function ProviderHome({ t, profile, providerReady, providerVerified, providerRat
   const rejectedDocs = documents?.filter((d: DocumentItem) => d.status === 'rejected') || [];
   const trustScore = Math.min(100,
     (profile.fullName ? 15 : 0) +
-    (profile.phone ? 15 : 0) +
-    (profile.piWallet ? 15 : 0) +
-    (profile.iban ? 10 : 0) +
+    (profile.location ? 15 : 0) +
+    (profile.experience ? 15 : 0) +
+    (profile.profession ? 10 : 0) +
     (profile.company ? 10 : 0) +
     (profile.services?.length ? 10 : 0) +
     (approvedDocs.length ? 20 : 0) +
@@ -1829,7 +1524,7 @@ function ProviderHome({ t, profile, providerReady, providerVerified, providerRat
     <div className="space-y-5">
       <PremiumWantedHero role="provider" />
 
-      {!providerReady && <div className="rounded-3xl bg-[#FFF4EA] p-5 border border-[#FFD0A3]"><h2 className="text-[24px] leading-tight font-black text-[#101828] text-[#FF7A00]">{t.completeProvider}</h2><p className="text-[#475467] mt-1">Firma/şahıs, telefon ve meslek bilgilerini doldur.</p></div>}
+      {!providerReady && <div className="rounded-3xl bg-[#FFF4EA] p-5 border border-[#FFD0A3]"><h2 className="text-[24px] leading-tight font-black text-[#101828] text-[#FF7A00]">{t.completeProvider}</h2><p className="text-[#475467] mt-1">Ad soyad, firma/şahıs ve meslek bilgilerini doldur.</p></div>}
       <div className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0]">
         <h2 className="text-[28px] leading-tight font-black text-[#101828]">Hizmet Veren Paneli</h2>
         <p className="text-[#667085] mt-1">{providerReady ? (providerVerified ? 'Profil aktif ve doğrulanmış.' : 'Profil aktif, belge onayı bekleyebilir.') : 'Kayıt eksik.'}</p>
@@ -1850,9 +1545,9 @@ function ProviderHome({ t, profile, providerReady, providerVerified, providerRat
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 mt-4">
-          <TrustBadge active={Boolean(profile.phone)} label="Telefon" />
-          <TrustBadge active={Boolean(profile.piWallet)} label="Pi Wallet" />
-          <TrustBadge active={Boolean(profile.iban)} label="IBAN" />
+          <TrustBadge active={Boolean(profile.location)} label="Konum" />
+          <TrustBadge active={Boolean(profile.experience)} label="Deneyim" />
+          <TrustBadge active={Boolean(profile.profession)} label="Meslek" />
           <TrustBadge active={approvedDocs.length > 0} label="Belge" />
         </div>
       </div>
@@ -1862,7 +1557,6 @@ function ProviderHome({ t, profile, providerReady, providerVerified, providerRat
       <div className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0] space-y-3">
         <h3 className="text-xl font-black text-[#101828]">Hizmet Veren Kaydı</h3>
         <Input label={t.name} value={profile.fullName} onChange={(v: string) => updateProfile('fullName', v)} />
-        <Input label={t.phone} value={profile.phone} onChange={(v: string) => updateProfile('phone', v)} />
         <Input label={t.company} value={profile.company} onChange={(v: string) => updateProfile('company', v)} />
         <Input label="Meslek / Uzmanlık" value={profile.profession} onChange={(v: string) => updateProfile('profession', v)} />
         <Input label={t.experience} value={profile.experience} onChange={(v: string) => updateProfile('experience', v)} />
@@ -1887,7 +1581,7 @@ function ProviderHome({ t, profile, providerReady, providerVerified, providerRat
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) {
-                  updateProfile('certificates', file.name);
+
                   submitDocument(file, 'Sertifika / Belge', profile.profession || 'Hizmet Veren Profili');
                 }
               }}
@@ -2103,9 +1797,9 @@ function EscrowMiniPanel({ job, escrows, mode, updateEscrowStatus }: any) {
 
 function BuyerSettingsPage({ t, profile, setPage, setRole }: any) {
   const menu = [
-    { title: t.myProfile, desc: 'Profil resmini, adını, telefonunu ve konumunu düzenle.', icon: '👤', tone: '#8B5CF6', action: () => setPage('profile') },
+    { title: t.myProfile, desc: 'Adını ve konumunu düzenle.', icon: '👤', tone: '#8B5CF6', action: () => setPage('profile') },
     { title: 'Şifreler', desc: 'Şifre ve güvenlik tercihlerini yönet.', icon: '🔐', tone: '#7C3AED', action: () => alert('Şifreler demo alanı') },
-    { title: 'Ödemeler', desc: 'Pi Wallet, IBAN ve ödeme tercihlerini yönet.', icon: '💳', tone: '#F59E0B', action: () => setPage('profile') },
+    { title: 'Ödemeler', desc: 'Testnet ödeme ekranına git', icon: '💳', tone: '#F59E0B', action: () => window.location.assign('/?view=payment#test-payment') },
     { title: t.inviteFriend, desc: 'Pi Browser, Telegram veya WhatsApp ile davet mesajını paylaş.', icon: '🔗', tone: '#06B6D4', action: shareWantedApp },
     { title: t.rateApp, desc: 'Uygulama deneyimini değerlendir.', icon: '⭐', tone: '#EC4899', action: () => alert('Uygulamayı değerlendir demo') },
     { title: 'Wanted ulaş', desc: 'Destek, iletişim ve geri bildirim alanı.', icon: '✉️', tone: '#3B82F6', action: () => alert('Wanted ulaş alanı sonraki güncellemede aktif edilecek.') },
@@ -2174,10 +1868,10 @@ function BuyerSettingsPage({ t, profile, setPage, setRole }: any) {
 
 function ProviderSettingsPage({ t, profile, setPage, setRole }: any) {
   const menu = [
-    { title: 'Profilim', desc: 'Ad, telefon, firma ve uzmanlık bilgilerini düzenle.', icon: '👤', tone: '#8B5CF6', action: () => setPage('profile') },
+    { title: 'Profilim', desc: 'Ad, firma ve uzmanlık bilgilerini düzenle.', icon: '👤', tone: '#8B5CF6', action: () => setPage('profile') },
     { title: 'Hizmet ekle', desc: 'Yeni meslek/branş ekle, belge yükle ve aktif et.', icon: '➕', tone: '#22C55E', action: () => setPage('serviceAdd') },
     { title: 'Hizmetlerim', desc: 'Aktif hizmetlerini ve belge durumlarını görüntüle.', icon: '💼', tone: '#10B981', action: () => setPage('serviceAdd') },
-    { title: 'Ödemeler', desc: 'Pi Wallet, IBAN ve ödeme alma tercihleri.', icon: '💳', tone: '#F59E0B', action: () => setPage('profile') },
+    { title: 'Ödemeler', desc: 'Testnet ödeme ekranına git', icon: '💳', tone: '#F59E0B', action: () => window.location.assign('/?view=payment#test-payment') },
     { title: 'Şifreler', desc: 'Şifre, bildirim ve güvenlik tercihleri.', icon: '🔐', tone: '#7C3AED', action: () => alert('Şifreler demo alanı') },
     { title: 'Müşteri yorumları', desc: 'Müşterilerin senin hakkında yazdıkları.', icon: '⭐', tone: '#EC4899', action: () => alert('Müşteri yorumları demo alanı') },
     { title: 'Pazarlama profilim', desc: 'Rozet, öne çıkarma ve profesyonel görünürlük.', icon: '🚀', tone: '#F97316', action: () => alert('Pazarlama profili demo alanı') },
@@ -2249,7 +1943,7 @@ function ProviderSettingsPage({ t, profile, setPage, setRole }: any) {
   );
 }
 
-function ServiceAddPage({ t, profile, documents, updateProfile, showToast, submitDocument }: any) {
+function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, showToast, submitDocument }: any) {
   const [q, setQ] = useState('');
   const [selectedCerts, setSelectedCerts] = useState<any>({});
   const approvedDocs = documents?.filter((d: DocumentItem) => d.status === 'approved') || [];
@@ -2264,7 +1958,7 @@ function ServiceAddPage({ t, profile, documents, updateProfile, showToast, submi
     return Boolean(selectedCerts[serviceId] || profile.certificates || approvedDocs.length);
   }
 
-  function toggleService(s: Service) {
+  async function toggleService(s: Service) {
     const value = `${s.sector} / ${s.title}`;
     const active = profile.services.includes(value);
 
@@ -2273,7 +1967,7 @@ function ServiceAddPage({ t, profile, documents, updateProfile, showToast, submi
       return;
     }
 
-    updateProfile('services', active ? profile.services.filter((x: string) => x !== value) : [...profile.services, value]);
+    if(!await saveServices(active ? profile.services.filter((x: string) => x !== value) : [...profile.services, value]))return;
     showToast(active ? 'Hizmet kaldırıldı' : 'Hizmet eklendi');
   }
 
@@ -2317,11 +2011,10 @@ function ServiceAddPage({ t, profile, documents, updateProfile, showToast, submi
                     type="file"
                     accept="image/*,.pdf"
                     className="hidden"
-                    onChange={(e) => {
+                    onChange={async(e) => {
                       const file = e.target.files?.[0];
                       if (file) {
-                        setSelectedCerts((prev: any) => ({ ...prev, [s.id]: file.name }));
-                        submitDocument(file, cert ? 'Sertifika / Diploma / Ustalık Belgesi' : 'Hizmet Belgesi', s.title);
+                        if(await submitDocument(file, cert ? 'Sertifika / Diploma / Ustalık Belgesi' : 'Hizmet Belgesi', s.title))setSelectedCerts((prev:any)=>({...prev,[s.id]:file.name}));
                       }
                     }}
                   />
@@ -2348,11 +2041,7 @@ function ProfilePage({ t, role, profile, updateProfile, saveProfile }: any) {
       <h2 className="text-[28px] leading-tight font-black text-[#101828]">{t.profile}</h2>
       <div className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0] space-y-3">
         <Input label={t.name} value={profile.fullName} onChange={(v: string) => updateProfile('fullName', v)} />
-        <Input label={t.phone} value={profile.phone} onChange={(v: string) => updateProfile('phone', v)} />
         <Input label={t.location} value={profile.location} onChange={(v: string) => updateProfile('location', v)} />
-        <Input label="TC Kimlik No" value={profile.tcNo} onChange={(v: string) => updateProfile('tcNo', v)} />
-        <Input label="Pi Wallet" value={profile.piWallet} onChange={(v: string) => updateProfile('piWallet', v)} />
-        <Input label="IBAN" value={profile.iban} onChange={(v: string) => updateProfile('iban', v)} />
         <button onClick={saveProfile} className="w-full py-4 rounded-2xl bg-[#27C267] text-white font-black">{t.save}</button>
       </div>
     </div>
