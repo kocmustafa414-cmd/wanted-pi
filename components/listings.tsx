@@ -7,7 +7,7 @@ import {normalize,countries,messages,type Preferences} from '../lib/markets'
 
 const icons={land:Map,building:Building2,home:Home,car:Car,tech:Laptop,all:LayoutGrid}
 const key='wanted.markets.v1'
-function usePreferences(){
+export function usePreferences(){
  const [prefs,update]=useState(normalize())
 
  useEffect(()=>{

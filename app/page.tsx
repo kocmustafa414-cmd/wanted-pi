@@ -1,6 +1,6 @@
 'use client';
 
-import Listings, {LanguagePicker} from '../components/listings';
+import Listings, {LanguagePicker, usePreferences} from '../components/listings';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, Briefcase, Bell, User, ChevronRight, FileText, Star, Home,
@@ -443,6 +443,7 @@ export default function AppPage() {
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [offerTarget, setOfferTarget] = useState<RequestItem | null>(null);
   const [offerDetail, setOfferDetail] = useState<OfferItem | null>(null);
+  const {prefs:{lang:bookLang}}=usePreferences()
   const [landingMenuOpen, setLandingMenuOpen] = useState(false);
   const landingToggle=useRef<HTMLButtonElement>(null)
   useEffect(()=>{
@@ -882,6 +883,7 @@ export default function AppPage() {
               className="absolute inset-x-0 top-full mt-2 overflow-y-auto overscroll-contain rounded-3xl border border-[#d9e8e0] bg-white p-2 shadow-2xl">
                                 <LandingMenuAction title="Hizmet Al" desc="Talep oluştur, usta bul" emoji="🔎" tone="orange" onClick={() => { setLandingMenuOpen(false); void syncService('state',{},'buyer',true); }} />
                   <LandingMenuAction title="Hizmet Ver" desc="Teklif ver, iş bul" emoji="💼" tone="green" onClick={() => { setLandingMenuOpen(false); void syncService('state',{},'provider',true); }} />
+                  <LandingMenuAction title={bookLang==='en'?'White paper':'Beyaz Kâğıt'} desc={bookLang==='en'?'Listings, services and trades':'İlanlar, hizmetler ve takas'} emoji="📖" tone="blue" onClick={() => {setLandingMenuOpen(false);window.location.assign(bookLang==='en'?'/whitepaper?lang=en':'/whitepaper')}} />
                   <LandingMenuAction title="Yönetici girişi" desc={adminBusy ? 'Hesap doğrulanıyor…' : 'Pi hesabı ile giriş'} emoji="🔒" tone="green" onClick={loginAdmin} />
                   <LandingMenuAction title="Şifreler" desc="Giriş ve güvenlik tercihleri" emoji="🔐" tone="purple" onClick={() => alert('Şifreler alanı sonraki güncellemede aktif edilecek.')} />
                   <LandingMenuAction title="Ödemeler" desc="Testnet ödeme ekranına git" emoji="💳" tone="yellow" onClick={() => {setLandingMenuOpen(false);document.getElementById('test-payment')?.scrollIntoView({block:'center'})}} />

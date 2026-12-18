@@ -1,0 +1,32 @@
+.wpBook{background:#eef5f3;min-height:100vh;color:#102c40;color-scheme:light;padding:0 12px 20px;font:16px/1.55 Arial,sans-serif}
+.wpBook :is(nav,article){max-width:580px;margin:auto;background:white}
+.wpBook :is(nav,header,footer){display:flex;align-items:center;justify-content:space-between}
+.wpBook nav{background:transparent;padding:14px 4px;position:relative;color:#066849;font-weight:700;font-size:15px}
+.wpBook summary{cursor:pointer}
+.wpBook details div{position:absolute;max-height:72vh;overflow-y:auto;top:44px;left:0;background:white;border:1px solid #cde0da;box-shadow:0 12px 24px #1232;padding:12px 20px;border-radius:12px;z-index:2}
+.wpBook details a{display:block;padding:6px}
+.wpBook article{display:none;padding:24px;border-radius:20px;box-shadow:0 8px 30px #0a44340c;min-height:560px;flex-direction:column}
+.wpBook .selected{display:flex}
+.wpBook header{padding-bottom:10px;border-bottom:2px solid #14364b;margin-bottom:16px}
+.wpBook strong{font-size:23px;letter-spacing:-1px;font-weight:900}
+.wpBook span,.wpBook h3,.wpBook .motto,.wpBook .lead,.wpBook .note a{color:#04734f}
+.wpBook small{font-size:11px;letter-spacing:1px;font-weight:bold}
+.wpBook :is(h1,h2){font-weight:900;font-size:clamp(32px,8vw,40px);line-height:1.06;letter-spacing:-1.2px;text-wrap:balance}
+.wpBook h1{font-size:clamp(36px,9.6vw,48px)}
+.wpBook .street{width:100%;max-height:156px;margin:10px auto}
+.wpBook .motto{font-size:18px;font-weight:700;margin:0 0 10px}
+.wpBook .lead{font-size:18px;line-height:1.4;margin:12px 0 18px}
+.wpBook .note{margin-top:18px;padding:12px 14px;border-left:3px solid #138961;background:#eef9f5;font-size:15px}
+.wpBook li{display:grid;grid-template-columns:32px 1fr;padding:12px 0;border-top:1px solid #d8e4e2}
+.wpBook li b{color:#087453}
+.wpBook section{margin-top:22px}
+.wpBook h3{font-size:20px;font-weight:700;line-height:1.2;margin-bottom:8px}
+.wpBook footer{margin-top:auto;padding-top:24px;font-size:13px;color:#52677a}
+.wpBook .next{background:#07684c;color:white;padding:10px 14px;border-radius:10px}
+@page{size:460px 720px;margin:0}
+@media print{
+.wpBook{padding:0;background:white;print-color-adjust:exact}
+.wpBook nav{display:none}.wpBook .street{max-height:134px}.wpBook footer{padding-top:10px}
+.wpBook article{display:flex;box-sizing:border-box;height:720px;break-after:page;border-radius:0;box-shadow:none;padding:32px}
+.wpBook article:last-of-type{break-after:auto}
+}
