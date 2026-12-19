@@ -632,11 +632,27 @@ export default function AppPage() {
 
   const serviceToken=useRef('')
   const pendingService=useRef(false)
+  const [entry,setEntry]=useState<'buyer'|'provider'|null>(null)
+  const [phase,setPhase]=useState<'idle'|'login'|'server'|'failed'|'offline'>('idle')
+  const [searchEntry,setSearchEntry]=useState('')
+  function openEntry(mode:'buyer'|'provider'){
+    setLandingMenuOpen(false)
+    setEntry(mode)
+    setSearchEntry('')
+    setPhase('idle')
+    window.scrollTo(0,0)
+  }
+  useEffect(()=>{
+    const mode=new URLSearchParams(location.search).get('service')
+    if(mode==='buyer'||mode==='provider')openEntry(mode)
+  },[])
   const generation=useRef(0)
   const inbox=useInbox(role==='provider'||role==='buyer',en,
     args=>providerRequest(JSON.stringify({op:'chat',mode:role,args})))
   function leaveService(){
     generation.current++
+    pendingService.current=false
+    setPiPaymentStatus('')
     serviceToken.current=''
     setProfile(defaultProfile);setProviderVerified(false);setRequests([]);setOffers([])
     setJobs([]);setReviews([]);setDocuments([]);setEscrows([])
@@ -644,16 +660,17 @@ export default function AppPage() {
     setReviewTarget(null);setQuery('');setRole(null);setPage('neoHome')
   }
   async function providerRequest(body:FormData|string){
+    const started=generation.current
     const token=serviceToken.current
     if(!token)throw Error('session')
     const headers=new Headers({Authorization:'Bearer '+token})
     if(typeof body==='string')headers.set('Content-Type','application/json')
     const res=await fetch('/api/provider',{method:'POST',redirect:'error',headers,body,cache:'no-store',signal:AbortSignal.timeout(35000)})
-    if(!Object.is(token,serviceToken.current))throw Error('session')
-    if(res.status===401){leaveService();throw Error('session')}
+    if(started!==generation.current||!Object.is(token,serviceToken.current))throw Error('session')
+    if(res.status===401){if(role)leaveService();throw Error('session')}
     if(!res.ok)throw Error('provider')
     const result=await res.json()
-    if(!Object.is(token,serviceToken.current))throw Error('session')
+    if(started!==generation.current||!Object.is(token,serviceToken.current))throw Error('session')
     if(typeof result.verified==='boolean')setProviderVerified(result.verified)
     return result
   }
@@ -664,13 +681,22 @@ export default function AppPage() {
     const epoch=generation.current
     try{
       if(initial){
-        await ensurePiSdkReady()
-        const session=await window.Pi!.authenticate(['username'],()=>{})
+        setPhase('login')
+        let timer:number|undefined
+        const authenticate=async()=>{
+          await ensurePiSdkReady()
+          if(epoch!==generation.current)throw Error('session')
+          return window.Pi!.authenticate(['username'],()=>{})
+        }
+        const session=await Promise.race([authenticate(),new Promise<never>((_,reject)=>{
+          timer=window.setTimeout(()=>reject(Error('timeout')),20000)
+        })]).finally(()=>window.clearTimeout(timer))
         if(!session.accessToken||generation.current!==epoch)throw Error('session')
+        setPhase('server')
         serviceToken.current=session.accessToken
       }
       const {state}=await providerRequest(JSON.stringify({op,mode,args}))
-      if(!state||generation.current!==epoch)return false
+      if(!state||generation.current!==epoch)throw Error('session')
       if(initial||op==='profile')setProfile({...defaultProfile,...state.profile?.[0]})
       if(state.documents)setDocuments(state.documents.map((d:DocumentItem,i:number)=>({...d,id:i+1,fileName:d.documentType})))
       setRequests(state.request||[]);setOffers(state.offer||[]);setJobs(state.job||[])
@@ -680,13 +706,21 @@ export default function AppPage() {
         id:job.id,jobId:job.id,requestId:job.requestId,offerId:job.offerId,buyerKey:'buyer',providerKey:'provider',
         amount:job.price,currency:'Pi',paymentMethod:'Demo Escrow',status:'pending_funding',createdAt:job.startedAt
       }))
-      if(initial){setRole(mode);setPage(mode==='buyer'?'neoHome':'providerHome')}
+      if(initial){setEntry(null);setRole(mode);setPage(mode==='buyer'?'neoHome':'providerHome')}
       return true
-    }catch{
-      if(initial)serviceToken.current=''
+    }catch(error){
+      if(epoch!==generation.current)return false
+      if(initial){
+        setPhase(serviceToken.current && (error as Error)?.message!=='session'?'offline':'failed')
+        serviceToken.current=''
+        generation.current++
+        pendingService.current=false
+        setPiPaymentStatus('')
+        return false
+      }
       showToast(initial||!serviceToken.current?'Pi Browser ile yeniden giriş yapın.':'İşlem doğrulanamadı. Bağlantıyı kontrol edip tekrar deneyin.')
       return false
-    }finally{pendingService.current=false;if(initial)setPiPaymentStatus('')}
+    }finally{if(epoch===generation.current){pendingService.current=false;if(initial)setPiPaymentStatus('')}}
   }
   useEffect(()=>{
     if(!serviceToken.current||!['jobs','offers'].includes(page)||!role||role==='admin')return
@@ -869,6 +903,24 @@ export default function AppPage() {
 
   if (!hydrated) return <div className="min-h-screen bg-white flex items-center justify-center font-black">Wanted.pi yükleniyor...</div>;
 
+  if(!role && entry){
+    const waiting=phase==='login'||phase==='server'
+    const items=allServices.filter(s=>(s.title+' '+s.sector).toLocaleLowerCase('tr').includes(searchEntry.trim().toLocaleLowerCase('tr')))
+    return <main className="min-h-screen bg-emerald-50 text-slate-900 p-4">
+      <section className="mx-auto max-w-lg rounded-3xl bg-white p-5 shadow-sm space-y-4">
+        <button className="py-2 text-emerald-800 font-bold" onClick={()=>{leaveService();setEntry(null);const url=new URL(location.href);url.searchParams.delete('service');history.replaceState(history.state,'',url)}}>← {en?'Home':'Ana sayfa'}</button>
+        <h1 className="text-2xl font-black">{entry==='buyer'?(en?'Request a service':'Hizmet Al'):(en?'Offer a service':'Hizmet Ver')}</h1>
+        <p>{entry==='buyer'?(en?'Explore services. Sign in to post a request and compare offers.':'Hizmetleri incele. Talep oluşturmak ve teklifleri karşılaştırmak için giriş yap.'):(en?'Explore professions. Sign in to edit your profile and send offers.':'Meslekleri incele. Profilini düzenlemek ve teklif vermek için giriş yap.')}</p>
+        <button disabled={waiting} className="w-full rounded-2xl bg-emerald-700 text-white font-bold p-4 disabled:opacity-75" onClick={()=>void syncService('state',{},entry,true)}>
+          {phase==='login'?(en?'Waiting for Pi approval…':'Pi onayı bekleniyor…'):phase==='server'?(en?'Checking session…':'Oturum doğrulanıyor…'):(en?'Sign in with Pi':'Pi ile giriş yap')}
+        </button>
+        <div role="status" className="text-sm text-red-800">{phase==='failed'?(en?'Sign-in incomplete. Open in Pi Browser and try again.':'Giriş tamamlanamadı. Pi Browser içinde tekrar dene.'):phase==='offline'?(en?'Service unavailable. Please try again.':'Hizmet sunucusuna ulaşılamadı. Tekrar dene.'):null}</div>
+        <input type="search" className="w-full border rounded-xl p-3" placeholder={en?'Search the Turkish catalog':'Hizmet veya meslek ara'} aria-label={en?'Search':'Ara'} value={searchEntry} onChange={e=>setSearchEntry(e.target.value)}/>
+        {!items.length && <p>{en?'No results':'Sonuç bulunamadı'}</p>}
+        <ul className="divide-y">{items.map((s,i)=><li key={s.id+'-'+i} className="py-3"><strong>{s.title}</strong><div className="text-sm text-slate-600">{s.sector}</div></li>)}</ul>
+      </section>
+    </main>
+  }
   if (!role) {
     return (
       <div className="min-h-screen bg-[radial-gradient(circle_at_top,#EAF8F0_0,#F8FAFC_42%,#EEF2F6_100%)] text-[#141414] px-4 py-4 overflow-hidden">
@@ -887,8 +939,8 @@ export default function AppPage() {
             </button>
             {landingMenuOpen&&<nav id="landing-menu" aria-label="Wanted.pi Menü"
               className="absolute inset-x-0 top-full mt-2 overflow-y-auto overscroll-contain rounded-3xl border border-[#d9e8e0] bg-white p-2 shadow-2xl">
-                  <LandingMenuAction title={en?'Request a service':'Hizmet Al'} desc={en?'Find a professional':'Talep oluştur, usta bul'} emoji="🔎" onClick={()=>{setLandingMenuOpen(false);void syncService('state',{},'buyer',true)}} />
-                  <LandingMenuAction title={en?'Offer a service':'Hizmet Ver'} desc={en?'Quote on requests':'Teklif ver, iş bul'} emoji="💼" onClick={()=>{setLandingMenuOpen(false);void syncService('state',{},'provider',true)}} />
+                  <LandingMenuAction title={en?'Request a service':'Hizmet Al'} desc={en?'Find a professional':'Talep oluştur, usta bul'} emoji="🔎" onClick={()=>{setLandingMenuOpen(false);openEntry('buyer')}} />
+                  <LandingMenuAction title={en?'Offer a service':'Hizmet Ver'} desc={en?'Quote on requests':'Teklif ver, iş bul'} emoji="💼" onClick={()=>{setLandingMenuOpen(false);openEntry('provider')}} />
                   <LandingMenuAction title={en?'White paper':'Beyaz Kâğıt'} desc={en?'Listings, services and trades':'İlanlar, hizmetler ve takas'} emoji="📖" onClick={()=>{setLandingMenuOpen(false);window.location.assign(en?'/whitepaper?lang=en':'/whitepaper')}} />
                   <LandingMenuAction title={en?'Admin sign-in':'Yönetici girişi'} desc={adminBusy?'…':en?'Sign in with Pi':'Pi hesabı ile giriş'} emoji="🔒" onClick={()=>{setLandingMenuOpen(false);void loginAdmin()}} />
                   <LandingMenuAction title={en?'Passwords':'Şifreler'} desc={en?'Pi sign-in and security':'Pi ile giriş ve hesap güvenliği'} emoji="🔐" onClick={()=>openPanel('security')} />
@@ -915,7 +967,7 @@ export default function AppPage() {
             desc="Usta, uzman veya çalışan bul. Talep oluştur, teklifleri karşılaştır."
             icon={<Search size={28} />}
             tone="buyer"
-            onClick={() => { void syncService('state',{},'buyer',true); }}
+            onClick={() => { openEntry('buyer'); }}
           />
 
           <LandingWantedCenter />
@@ -925,7 +977,7 @@ export default function AppPage() {
             desc="Profilini oluştur, işlere teklif ver, Pi destekli pazarda görünür ol."
             icon={<Building2 size={28} />}
             tone="provider"
-            onClick={() => { void syncService('state',{},'provider',true); }}
+            onClick={() => { openEntry('provider'); }}
           />
 
           <Listings />
