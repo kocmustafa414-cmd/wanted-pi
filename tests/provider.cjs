@@ -61,6 +61,19 @@ async function run(){
   assert.match(fileUrl,/^[a-f0-9]{64}\/[0-9a-f-]{36}\.jpg$/)
   assert.equal(JSON.parse(calls.at(-2)[1].body).status,'pending')
  }
+ const chat={op:'chat',mode:'buyer',args:{action:'send',nonce:require('node:crypto').randomUUID(),body:'hello',id:12,who:'spoof',recipient:'spoof'}}
+ assert.equal((await send(chat,false)).status,401)
+ assert.equal((await send(chat,true,'https://invalid.example')).status,403)
+ for(const bad of [{id:0},{body:''},{body:'x'.repeat(2001)},{photo:'<svg>'},{nonce:'bad'},{action:'delete'},{action:'seen',seen:-1},{action:'report',reason:''}]){
+  assert.equal((await send({...chat,args:{...chat.args,...bad}})).status,400)
+ }
+ assert.equal((await send(chat)).status,200)
+ assert.ok(calls.at(-1)[0].endsWith('/rpc/wanted_chat_v1'))
+ const sent=JSON.parse(calls.at(-1)[1].body)
+ assert.match(sent.who,/^[a-f0-9]{64}$/)
+ assert.equal(sent.args.recipient,undefined)
+ assert.equal(sent.args.who,undefined)
+ console.log('PASS chat API guard and identity')
  console.log('PASS provider: simulated Pi, private uploads, isolation and denied tables')
 }
 run().catch(e=>{console.error(e.message.slice(0,150));process.exitCode=1})

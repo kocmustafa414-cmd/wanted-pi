@@ -8,19 +8,20 @@ const fields:Record<string,string[]>={
 function clean(op:string,raw:Record<string,unknown>){
  if(!Object.hasOwn(fields,op)||!raw||typeof raw!=='object'||Array.isArray(raw))return null
  const args:Record<string,unknown>={}
- for(const k of fields[op]){
-  const v=raw[k]
+ const values=new Map(Object.entries(raw))
+ for(const k of new Map(Object.entries(fields)).get(op)??[]){
+  const v=values.get(k)
   if(k==='id'||k==='stars'){
    if(typeof v!=='number'||!Number.isSafeInteger(v)||v<1||(k==='stars'&&v>5))return null
-   args[k]=v
+   Object.assign(args,{[k]:v})
   }else if(k==='services'){
    if(!Array.isArray(v)||v.length>100||v.some(x=>typeof x!=='string'||x.length>160))return null
-   args[k]=v
+   Object.assign(args,{[k]:v})
   }else{
    if(v!=null&&typeof v!=='string')return null
    const value=String(v??'').trim()
    if(value.length>2000)return null
-   args[k]=value
+   Object.assign(args,{[k]:value})
   }
  }
  if((op==='profile'&&!args.fullName)||(op==='request'&&(!args.title||!args.job))||
@@ -40,7 +41,7 @@ export async function POST(req:Request){
  if(!base||hash(base)!=='3eb1873213df982a50fce318dc5559339078a13b19d09cd1492ecb8be334486f'||!key?.startsWith('sb_secret_'))return reply(503)
  const json=req.headers.get('content-type')==='application/json'
  const size=Number(req.headers.get('content-length'))
- if(!Number.isSafeInteger(size)||size<1||size>(json?48000:4300000))return reply(413)
+ if(!Number.isSafeInteger(size)||size<1||size>(json?260000:4300000))return reply(413)
  const opts={cache:'no-store',redirect:'error'} as const
  try{
   const me=await fetch('https://api.minepi.com/v2/me',{...opts,signal:AbortSignal.timeout(8000),headers:{Authorization:auth}})
@@ -56,6 +57,46 @@ export async function POST(req:Request){
   if(json){
    const {op,mode,args}=await req.json()
    if(typeof op!=='string'||!['buyer','provider'].includes(mode))return reply(400)
+   if(op==='chat'){
+    const action=args?.action
+    const positive=(n:number)=>Number.isSafeInteger(n)&&n>0
+    if(!['list','send','photo','block','unblock','report','seen','counts'].includes(action))return reply(400)
+    if(action!=='counts'&&!positive(args.id))return reply(400)
+    const payload:Record<string,unknown>={action,id:args.id}
+    if(action==='list'&&args.before!==undefined){
+     if(!positive(args.before))return reply(400)
+     payload.before=args.before
+    }
+    if(action==='photo'){
+     if(!positive(args.messageId))return reply(400)
+     payload.messageId=args.messageId
+    }
+    if(action==='seen'){
+     if(!positive(args.seen))return reply(400)
+     payload.seen=args.seen
+    }
+    if(action==='report'){
+     if(typeof args.reason!=='string'||!args.reason.trim()||args.reason.length>500)return reply(400)
+     payload.reason=args.reason.trim()
+    }
+    if(action==='send'){
+     if(typeof args.nonce!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(args.nonce))return reply(400)
+     if(typeof args.body!=='string'||args.body.length>2000||(!args.body.trim()&&!args.photo))return reply(400)
+     payload.body=args.body.trim()
+     payload.nonce=args.nonce
+     if(args.photo){
+      if(typeof args.photo!=='string'||args.photo.length>240000||!args.photo.startsWith('/9j/'))return reply(400)
+      const bytes=Buffer.from(args.photo,'base64')
+      if(bytes.length<64||bytes.toString('base64')!==args.photo||bytes.readUInt16BE(bytes.length-2)!==0xffd9)return reply(400)
+      payload.photo=args.photo
+     }
+    }
+    const result=await fetch(base+'/rest/v1/rpc/wanted_chat_v1',{...opts,method:'POST',headers:{apikey:key,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),
+     body:JSON.stringify({who:owner_uid,mode,args:payload})})
+    if(!result.ok)return reply(result.status===400?409:503)
+    return reply(200,await result.json())
+   }
+   if(size>48000)return reply(413)
    const safe=clean(op,args)
    if(!safe)return reply(400)
    const rpc=await fetch(base+'/rest/v1/rpc/'+(op==='profile'?'wanted_profile_v2':'wanted_service_v1'),{...opts,method:'POST',headers:{apikey:key,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),

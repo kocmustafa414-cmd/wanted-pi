@@ -1,5 +1,8 @@
 'use client';
 
+import {Conversation,ChatContext,useInbox} from '../components/offer-chat'
+import {JobList, Quote, ProfileField, ProfileHeader} from '../components/professional'
+import {ProfessionFields, ServiceDetails} from '../components/service-profile';
 import {MenuPanel,type Panel} from '../components/menu-panel';
 import Listings, {LanguagePicker, usePreferences} from '../components/listings';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -70,14 +73,7 @@ type JobItem = {
   completedAt?: string;
 };
 
-type MessageItem = {
-  id: number;
-  jobId: number;
-  senderKey: string;
-  receiverKey: string;
-  message: string;
-  createdAt: string;
-};
+
 
 type DocumentItem = {
   id: number;
@@ -435,12 +431,12 @@ export default function AppPage() {
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [offers, setOffers] = useState<OfferItem[]>([]);
   const [jobs, setJobs] = useState<JobItem[]>([]);
-  const [messages, setMessages] = useState<MessageItem[]>([]);
+
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [escrows, setEscrows] = useState<EscrowItem[]>([]);
   const [reviewTarget, setReviewTarget] = useState<JobItem | null>(null);
-  const [messageDrafts, setMessageDrafts] = useState<Record<number, string>>({});
+
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [offerTarget, setOfferTarget] = useState<RequestItem | null>(null);
   const [offerDetail, setOfferDetail] = useState<OfferItem | null>(null);
@@ -472,8 +468,8 @@ export default function AppPage() {
   const [toast, setToast] = useState('');
   const [piPaymentStatus, setPiPaymentStatus] = useState('');
 
-  const buyerReady = Boolean(profile.fullName && profile.location);
-  const providerReady = Boolean(profile.fullName && profile.company && profile.profession);
+  const buyerReady = Boolean(profile.fullName?.trim() && profile.location?.trim());
+  const providerReady = Boolean(profile.fullName?.trim() && profile.company?.trim() && profile.profession?.trim());
   const [providerVerified,setProviderVerified]=useState(false)
   const providerRating = useMemo(() => getReviewStats(reviews), [reviews]);
 
@@ -637,12 +633,14 @@ export default function AppPage() {
   const serviceToken=useRef('')
   const pendingService=useRef(false)
   const generation=useRef(0)
+  const inbox=useInbox(role==='provider'||role==='buyer',en,
+    args=>providerRequest(JSON.stringify({op:'chat',mode:role,args})))
   function leaveService(){
     generation.current++
     serviceToken.current=''
     setProfile(defaultProfile);setProviderVerified(false);setRequests([]);setOffers([])
-    setJobs([]);setMessages([]);setReviews([]);setDocuments([]);setEscrows([])
-    setMessageDrafts({});setOfferTarget(null);setOfferDetail(null);setSelectedService(null)
+    setJobs([]);setReviews([]);setDocuments([]);setEscrows([])
+    setOfferTarget(null);setOfferDetail(null);setSelectedService(null)
     setReviewTarget(null);setQuery('');setRole(null);setPage('neoHome')
   }
   async function providerRequest(body:FormData|string){
@@ -651,11 +649,11 @@ export default function AppPage() {
     const headers=new Headers({Authorization:'Bearer '+token})
     if(typeof body==='string')headers.set('Content-Type','application/json')
     const res=await fetch('/api/provider',{method:'POST',redirect:'error',headers,body,cache:'no-store',signal:AbortSignal.timeout(35000)})
-    if(token!==serviceToken.current)throw Error('session')
+    if(!Object.is(token,serviceToken.current))throw Error('session')
     if(res.status===401){leaveService();throw Error('session')}
     if(!res.ok)throw Error('provider')
     const result=await res.json()
-    if(token!==serviceToken.current)throw Error('session')
+    if(!Object.is(token,serviceToken.current))throw Error('session')
     if(typeof result.verified==='boolean')setProviderVerified(result.verified)
     return result
   }
@@ -676,7 +674,7 @@ export default function AppPage() {
       if(initial||op==='profile')setProfile({...defaultProfile,...state.profile?.[0]})
       if(state.documents)setDocuments(state.documents.map((d:DocumentItem,i:number)=>({...d,id:i+1,fileName:d.documentType})))
       setRequests(state.request||[]);setOffers(state.offer||[]);setJobs(state.job||[])
-      setMessages(state.message||[]);setReviews(state.review||[])
+      setReviews(state.review||[])
       // Demo escrow state never authorizes a payment or leaves this session.
       setEscrows(old=>(state.job||[]).map((job:JobItem)=>old.find(e=>e.jobId===job.id)||{
         id:job.id,jobId:job.id,requestId:job.requestId,offerId:job.offerId,buyerKey:'buyer',providerKey:'provider',
@@ -725,11 +723,6 @@ export default function AppPage() {
     if(reviewTarget&&await syncService('review',{id:reviewTarget.id,stars,comment})){
       setReviewTarget(null);showToast('Değerlendirme kaydedildi')
     }
-  }
-  async function sendMessage(jobId:number){
-    const message=messageDrafts[jobId]?.trim()
-    if(message&&await syncService('message',{id:jobId,message}))
-      setMessageDrafts(old=>({...old,[jobId]:''}))
   }
   async function ignoreOffer(id:number){
     if(await syncService('ignore',{id})){setOfferDetail(null);showToast(t.ignored)}
@@ -958,19 +951,19 @@ export default function AppPage() {
   if (role === 'provider') {
     return (
       <Shell t={t} role={role} setRole={leaveService} setPage={setPage}>
-        {page === 'providerHome' && <ProviderHome t={t} profile={profile} providerReady={providerReady} providerVerified={providerVerified} providerRating={providerRating} documents={documents} reviews={reviews} updateProfile={updateProfile} saveProfile={saveProfile} submitDocument={submitDocument} />}
-        {page === 'jobs' && <ProviderJobs t={t} requests={providerVisibleRequests} onOffer={setOfferTarget} />}
-        {page === 'offers' && <ProviderOffers t={t} offers={offers} jobs={jobs} messages={messages} messageDrafts={messageDrafts} setMessageDrafts={setMessageDrafts} sendMessage={sendMessage} completeJob={completeJob} />}
+        {page === 'providerHome' && <ProviderHome en={en} t={t} profile={profile} providerReady={providerReady} providerVerified={providerVerified} providerRating={providerRating} documents={documents} reviews={reviews} updateProfile={updateProfile} saveProfile={saveProfile} submitDocument={submitDocument} />}
+        {page === 'jobs' && <JobList en={en} requests={providerVisibleRequests} onOffer={r=>{if(!providerReady){showToast(t.completeProvider);setPage('providerHome');return}setOfferTarget(r)}} />}
+        {page === 'offers' && <ChatContext.Provider value={inbox}>{inbox.error&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{en?"Message count unavailable.":"Okunmamış mesaj sayısı alınamadı."}</p>}<ProviderOffers t={t} offers={offers} jobs={jobs} completeJob={completeJob} /></ChatContext.Provider>}
         {page === 'notifications' && <Notifications />}
-        {page === 'profile' && <ProfilePage t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
+        {page === 'profile' && <ProfilePage en={en} t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
         {page === 'providerSettings' && <ProviderSettingsPage t={t} profile={profile} setPage={setPage} setRole={leaveService} />}
         {page === 'serviceAdd' && <ServiceAddPage saveServices={(services:string[])=>syncService('profile',{...profile,services})} t={t} profile={profile} documents={documents} updateProfile={updateProfile} showToast={showToast} submitDocument={submitDocument} />}
       {page === 'settings' && <BuyerSettingsPage t={t} profile={profile} setPage={setPage} setRole={leaveService} />}
-        <BottomNav role={role} page={page} setPage={setPage} t={t} />
+        <BottomNav unread={inbox.total} role={role} page={page} setPage={setPage} t={t} />
 
         {offerTarget && (
           <BottomSheet onClose={() => setOfferTarget(null)}>
-            <OfferForm t={t} request={offerTarget} onSave={createOffer} />
+            <Quote key={offerTarget.id} en={en} request={offerTarget} onSave={createOffer} />
           </BottomSheet>
         )}
 
@@ -1003,20 +996,20 @@ export default function AppPage() {
       )}
 
       {page === 'jobs' && <BuyerJobs t={t} requests={requests.filter((r) => r.owner === 'me')} offers={offers} onOfferClick={setOfferDetail} />}
-      {page === 'offers' && <BuyerIncomingOffers t={t} offers={offers} jobs={jobs} messages={messages} reviews={reviews} messageDrafts={messageDrafts} setMessageDrafts={setMessageDrafts} sendMessage={sendMessage} completeJob={completeJob} onReview={setReviewTarget} selectOffer={selectOffer} ignoreOffer={ignoreOffer} />}
+      {page === 'offers' && <ChatContext.Provider value={inbox}>{inbox.error&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{en?"Message count unavailable.":"Okunmamış mesaj sayısı alınamadı."}</p>}<BuyerIncomingOffers t={t} offers={offers} jobs={jobs} reviews={reviews} completeJob={completeJob} onReview={setReviewTarget} selectOffer={selectOffer} ignoreOffer={ignoreOffer} /></ChatContext.Provider>}
       {page === 'notifications' && <Notifications />}
-      {page === 'profile' && <ProfilePage t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
+      {page === 'profile' && <ProfilePage en={en} t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
       {page === 'settings' && <BuyerSettingsPage t={t} profile={profile} setPage={setPage} setRole={leaveService} />}
 
       {selectedService && (
         <BottomSheet onClose={() => setSelectedService(null)}>
-          {buyerReady ? <RequestWizard t={t} service={selectedService} onSave={createRequest} /> : <RequiredProfile t={t} onGoProfile={() => { setSelectedService(null); setPage('profile'); }} />}
+          {buyerReady ? <RequestWizard key={selectedService.id} en={en} t={t} service={selectedService} onSave={createRequest} /> : <RequiredProfile t={t} onGoProfile={() => { setSelectedService(null); setPage('profile'); }} />}
         </BottomSheet>
       )}
 
       {offerDetail && (
         <BottomSheet onClose={() => setOfferDetail(null)}>
-          <OfferDetail t={t} offer={offerDetail} selectOffer={selectOffer} ignoreOffer={ignoreOffer} />
+          <ChatContext.Provider value={inbox}>{inbox.error&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{en?"Message count unavailable.":"Okunmamış mesaj sayısı alınamadı."}</p>}<OfferDetail t={t} offer={offerDetail} selectOffer={selectOffer} ignoreOffer={ignoreOffer} /></ChatContext.Provider>
         </BottomSheet>
       )}
 
@@ -1026,7 +1019,7 @@ export default function AppPage() {
         </BottomSheet>
       )}
 
-      <BottomNav role={role} page={page} setPage={setPage} t={t} />
+      <BottomNav unread={inbox.total} role={role} page={page} setPage={setPage} t={t} />
       {toast && <Toast message={toast} />}
     </Shell>
   );
@@ -1372,7 +1365,7 @@ function ServiceTile({ service, onClick }: any) {
   );
 }
 
-function RequestWizard({ t, service, onSave }: any) {
+function RequestWizard({ en, t, service, onSave }: any) {
   const [form, setForm] = useState({ budget: '', date: '', description: '' });
   const update = (key: string, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
   return (
@@ -1380,21 +1373,8 @@ function RequestWizard({ t, service, onSave }: any) {
       <div><p className="text-sm text-[#27C267] font-bold">Seçilen Hizmet</p><h2 className="text-[28px] leading-tight font-black text-[#101828]">{service.icon} {service.title}</h2><p className="text-[#667085]">{service.sector}</p></div>
       <Input label={t.budget} value={form.budget} onChange={(v: string) => update('budget', v)} />
       <Input label={t.date} value={form.date} onChange={(v: string) => update('date', v)} />
-      <textarea value={form.description} onChange={(e) => update('description', e.target.value)} placeholder={t.description} className="w-full rounded-2xl bg-[#F1F3F5] p-4 outline-none min-h-28" />
+      <ServiceDetails en={en} job={service.title} value={form.description} change={v=>update("description",v)} />
       <button onClick={() => onSave(form)} className="w-full py-4 rounded-2xl bg-[#27C267] text-white font-black text-lg">{t.createRequest}</button>
-    </div>
-  );
-}
-
-function OfferForm({ t, request, onSave }: any) {
-  const [form, setForm] = useState({ price: '', message: '' });
-  const update = (key: string, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
-  return (
-    <div className="space-y-4">
-      <div><p className="text-sm text-[#27C267] font-bold">{request.sector}</p><h2 className="text-[24px] leading-tight font-black text-[#101828]">{request.title}</h2><p className="text-[#667085]">{request.location} • {request.budget}</p></div>
-      <Input label={t.price} value={form.price} onChange={(v: string) => update('price', v)} />
-      <textarea value={form.message} onChange={(e) => update('message', e.target.value)} placeholder={t.message} className="w-full rounded-2xl bg-[#F1F3F5] p-4 outline-none min-h-28" />
-      <button onClick={() => onSave(form)} className="w-full py-4 rounded-2xl bg-[#27C267] text-white font-black text-lg">{t.createOffer}</button>
     </div>
   );
 }
@@ -1433,7 +1413,7 @@ function BuyerJobs({ t, requests, offers, onOfferClick }: any) {
   );
 }
 
-function BuyerIncomingOffers({ t, offers, jobs, messages, reviews, escrows, updateEscrowStatus, messageDrafts, setMessageDrafts, sendMessage, completeJob, onReview, selectOffer, ignoreOffer }: any) {
+function BuyerIncomingOffers({ t, offers, jobs, reviews, escrows, updateEscrowStatus, completeJob, onReview, selectOffer, ignoreOffer }: any) {
   return (
     <div className="space-y-5">
       <h2 className="text-[28px] leading-tight font-black text-[#101828]">{t.incomingOffers}</h2>
@@ -1441,12 +1421,12 @@ function BuyerIncomingOffers({ t, offers, jobs, messages, reviews, escrows, upda
       <ActiveJobsPanel
         t={t}
         jobs={jobs}
-        messages={messages}
+
         escrows={escrows}
         updateEscrowStatus={updateEscrowStatus}
-        messageDrafts={messageDrafts}
-        setMessageDrafts={setMessageDrafts}
-        sendMessage={sendMessage}
+
+
+
         completeJob={completeJob}
         reviews={reviews}
         onReview={onReview}
@@ -1465,7 +1445,8 @@ function OfferDetail({ t, offer, selectOffer, ignoreOffer }: any) {
     <div className="space-y-4">
       <h2 className="text-[24px] leading-tight font-black text-[#101828]">{offer.company}</h2>
       <p className="text-[#667085]">{offer.providerName} • {offer.experience}</p>
-      <div className="rounded-3xl bg-[#F8FAFC] p-4"><b>{offer.price}</b><p>{offer.message}</p></div>
+      <div className="rounded-3xl bg-[#F8FAFC] p-4"><b>{offer.price}</b><p className="whitespace-pre-wrap">{offer.message}</p></div>
+      <Conversation id={offer.id}/>
       <button onClick={() => selectOffer(offer.id)} className="w-full py-4 rounded-2xl bg-[#27C267] text-white font-black">{t.selectOffer}</button>
       <button onClick={() => ignoreOffer(offer.id)} className="w-full py-4 rounded-2xl bg-gray-200 text-[#111] font-black">{t.ignoreOffer}</button>
     </div>
@@ -1477,12 +1458,13 @@ function OfferCard({ offer, t, selectOffer, ignoreOffer }: any) {
     <div className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0]">
       <h3 className="text-xl font-black text-[#101828]">{offer.company}</h3>
       <p className="text-[#667085]">{offer.requestTitle}</p>
-      <p className="mt-2">{offer.message}</p>
+      <p className="mt-2 whitespace-pre-wrap">{offer.message}</p>
+      {offer.status!=="selected"&&offer.status!=="completed"&&<Conversation id={offer.id}/>}
       <div className="mt-3 flex justify-between"><b className="text-[#27C267]">{offer.price}</b><span>{offer.status}</span></div>
-      <div className="grid grid-cols-2 gap-2 mt-4">
+      {offer.status==="pending"&&<div className="grid grid-cols-2 gap-2 mt-4">
         <button onClick={() => selectOffer(offer.id)} className="py-3 rounded-2xl bg-[#27C267] text-white font-black">{t.selectOffer}</button>
         <button onClick={() => ignoreOffer(offer.id)} className="py-3 rounded-2xl bg-gray-200 font-black">{t.ignoreOffer}</button>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -1497,7 +1479,7 @@ function TrustBadge({ active, label }: any) {
   );
 }
 
-function ProviderHome({ t, profile, providerReady, providerVerified, providerRating, documents, reviews, updateProfile, saveProfile, submitDocument }: any) {
+function ProviderHome({ en, t, profile, providerReady, providerVerified, providerRating, documents, reviews, updateProfile, saveProfile, submitDocument }: any) {
   const approvedDocs = documents?.filter((d: DocumentItem) => d.status === 'approved') || [];
   const pendingDocs = documents?.filter((d: DocumentItem) => d.status === 'pending') || [];
   const rejectedDocs = documents?.filter((d: DocumentItem) => d.status === 'rejected') || [];
@@ -1548,11 +1530,11 @@ function ProviderHome({ t, profile, providerReady, providerVerified, providerRat
 
       <div className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0] space-y-3">
         <h3 className="text-xl font-black text-[#101828]">Hizmet Veren Kaydı</h3>
-        <Input label={t.name} value={profile.fullName} onChange={(v: string) => updateProfile('fullName', v)} />
-        <Input label={t.company} value={profile.company} onChange={(v: string) => updateProfile('company', v)} />
-        <Input label="Meslek / Uzmanlık" value={profile.profession} onChange={(v: string) => updateProfile('profession', v)} />
-        <Input label={t.experience} value={profile.experience} onChange={(v: string) => updateProfile('experience', v)} />
-        <Input label={t.certificate} value={profile.certificates} onChange={(v: string) => updateProfile('certificates', v)} />
+        <ProfileField title={en?'Full name':'Ad soyad'} value={profile.fullName} change={v=>updateProfile("fullName",v)}/>
+        <ProfileField title={en?'Business or professional name':'Firma veya bireysel çalışma adı'} value={profile.company} change={v=>updateProfile("company",v)}/>
+        <ProfessionFields en={en} services={allServices} profile={profile} update={updateProfile} />
+        <ProfileField title={en?'Experience':'Deneyim'} value={profile.experience} change={v=>updateProfile("experience",v)}/>
+        <ProfileField title={en?'Qualifications':'Sertifikalar'} value={profile.certificates} change={v=>updateProfile("certificates",v)}/>
         <div className="rounded-2xl bg-[#F8FAFC] border border-gray-100 p-3">
           <div className="flex items-start gap-3">
             <div className="w-11 h-11 rounded-2xl bg-[#EAF8F0] text-[#27C267] flex items-center justify-center shrink-0">
@@ -1580,7 +1562,7 @@ function ProviderHome({ t, profile, providerReady, providerVerified, providerRat
             />
           </label>
         </div>
-        <button onClick={saveProfile} className="w-full py-4 rounded-2xl bg-[#27C267] text-white font-black">Profili Kaydet</button>
+        <button disabled={!profile.fullName?.trim()} onClick={saveProfile} className="w-full rounded-2xl bg-emerald-700 py-3.5 font-bold text-white disabled:opacity-50">{en?"Save profile":"Profili kaydet"}</button>
       </div>
 
       <div className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0]">
@@ -1601,25 +1583,7 @@ function ProviderHome({ t, profile, providerReady, providerVerified, providerRat
   );
 }
 
-function ProviderJobs({ t, requests, onOffer }: any) {
-  return (
-    <div className="space-y-4">
-      <h2 className="text-[28px] leading-tight font-black text-[#101828]">{t.openJobs}</h2>
-      <p className="text-[#667085]">{requests.length} açık talep</p>
-      {requests.map((r: RequestItem) => (
-        <div key={r.id} className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0]">
-          <h3 className="text-xl font-black text-[#101828]">{r.title}</h3>
-          <p className="text-[#667085]">{r.location} • {r.date}</p>
-          <p className="mt-2">{r.description}</p>
-          <div className="mt-3 flex justify-between"><b className="text-[#27C267]">{r.budget}</b><span className="text-sm">{r.status}</span></div>
-          <button onClick={() => onOffer(r)} className="w-full mt-4 py-3 rounded-2xl bg-[#27C267] text-white font-black">{t.createOffer}</button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ProviderOffers({ t, offers, jobs, messages, escrows, updateEscrowStatus, messageDrafts, setMessageDrafts, sendMessage, completeJob }: any) {
+function ProviderOffers({ t, offers, jobs, escrows, updateEscrowStatus, completeJob }: any) {
   return (
     <div className="space-y-5">
       <h2 className="text-[28px] leading-tight font-black text-[#101828]">{t.myOffers}</h2>
@@ -1627,12 +1591,12 @@ function ProviderOffers({ t, offers, jobs, messages, escrows, updateEscrowStatus
       <ActiveJobsPanel
         t={t}
         jobs={jobs}
-        messages={messages}
+
         escrows={escrows}
         updateEscrowStatus={updateEscrowStatus}
-        messageDrafts={messageDrafts}
-        setMessageDrafts={setMessageDrafts}
-        sendMessage={sendMessage}
+
+
+
         completeJob={completeJob}
         mode="provider"
       />
@@ -1641,7 +1605,8 @@ function ProviderOffers({ t, offers, jobs, messages, escrows, updateEscrowStatus
         <div key={o.id} className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0]">
           <h3 className="text-xl font-black text-[#101828]">{o.requestTitle}</h3>
           <p className="text-[#667085]">{o.price} • {o.feePaid}</p>
-          <p>{o.message}</p>
+          <p className="whitespace-pre-wrap">{o.message}</p>
+          {o.status!=="selected"&&o.status!=="completed"&&<Conversation id={o.id}/>}
           <span className="inline-block mt-3 text-sm bg-[#EAF8F0] text-[#27C267] rounded-full px-3 py-1">{o.status}</span>
         </div>
       ))}
@@ -1649,14 +1614,14 @@ function ProviderOffers({ t, offers, jobs, messages, escrows, updateEscrowStatus
   );
 }
 
-function ActiveJobsPanel({ t, jobs, messages, reviews, escrows, updateEscrowStatus, messageDrafts, setMessageDrafts, sendMessage, completeJob, onReview, mode }: any) {
+function ActiveJobsPanel({ t, jobs, reviews, escrows, updateEscrowStatus, completeJob, onReview, mode }: any) {
   const visibleJobs = jobs || [];
 
   if (!visibleJobs.length) {
     return (
       <div className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0] border border-gray-100">
         <h3 className="text-[24px] leading-tight font-black text-[#101828]">{t.activeJobs}</h3>
-        <p className="text-[#667085] mt-1">Teklif seçilince iş akışı ve mesajlaşma burada görünür.</p>
+        <p className="text-[#667085] mt-1">Teklif kartındaki Mesajlaş düğmesiyle görüşmeye başlayabilirsin. Teklif kabul edilince sohbet burada devam eder.</p>
       </div>
     );
   }
@@ -1665,7 +1630,7 @@ function ActiveJobsPanel({ t, jobs, messages, reviews, escrows, updateEscrowStat
     <div className="space-y-4">
       <h3 className="text-[24px] leading-tight font-black text-[#101828]">{t.activeJobs}</h3>
       {visibleJobs.map((job: JobItem) => {
-        const jobMessages = messages.filter((m: MessageItem) => m.jobId === job.id);
+
         const alreadyReviewed = Array.isArray(reviews) && reviews.some((r: ReviewItem) => String(r.jobId) === String(job.id));
         return (
           <div key={job.id} className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0] border border-[#EAF8F0]">
@@ -1681,30 +1646,7 @@ function ActiveJobsPanel({ t, jobs, messages, reviews, escrows, updateEscrowStat
 
             <EscrowMiniPanel job={job} escrows={escrows || []} mode={mode} updateEscrowStatus={updateEscrowStatus} />
 
-            <div className="mt-4 rounded-2xl bg-[#F8FAFC] p-3 space-y-2">
-              <p className="font-black">{t.messages}</p>
-              {jobMessages.length === 0 ? (
-                <p className="text-sm text-[#667085]">Henüz mesaj yok.</p>
-              ) : (
-                jobMessages.slice(-4).map((m: MessageItem) => (
-                  <div key={m.id} className={`rounded-2xl p-3 text-sm ${m.senderKey.includes(mode === 'provider' ? 'provider' : 'buyer') ? 'bg-[#27C267] text-white ml-8' : 'bg-white text-[#111] mr-8'}`}>
-                    {m.message}
-                  </div>
-                ))
-              )}
-
-              <div className="flex gap-2 pt-2">
-                <input
-                  value={messageDrafts[job.id] || ''}
-                  onChange={(e) => setMessageDrafts((prev: any) => ({ ...prev, [job.id]: e.target.value }))}
-                  placeholder="Mesaj yaz..."
-                  className="flex-1 rounded-2xl bg-white px-4 py-3 outline-none"
-                />
-                <button onClick={() => sendMessage(job.id)} className="px-4 rounded-2xl bg-[#27C267] text-white font-black">
-                  Gönder
-                </button>
-              </div>
-            </div>
+            <Conversation id={job.offerId}/>
 
             {job.status !== 'completed' && (
               <button onClick={() => completeJob(job.id)} className="w-full mt-4 py-3 rounded-2xl bg-[#111] text-white font-black">
@@ -1744,7 +1686,7 @@ function escrowLabel(status: EscrowStatus) {
     disputed: 'Sorun bildirildi',
     refunded: 'İade edildi',
   };
-  return map[status] || status;
+  return new Map(Object.entries(map)).get(status) || status;
 }
 
 function EscrowMiniPanel({ job, escrows, mode, updateEscrowStatus }: any) {
@@ -1937,7 +1879,7 @@ function ProviderSettingsPage({ t, profile, setPage, setRole }: any) {
 
 function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, showToast, submitDocument }: any) {
   const [q, setQ] = useState('');
-  const [selectedCerts, setSelectedCerts] = useState<any>({});
+  const [selectedCerts, setSelectedCerts] = useState(new Map<string,string>());
   const approvedDocs = documents?.filter((d: DocumentItem) => d.status === 'approved') || [];
   const pendingDocs = documents?.filter((d: DocumentItem) => d.status === 'pending') || [];
   const services = allServices.filter((s) => `${s.title} ${s.sector}`.toLowerCase().includes(q.toLowerCase()));
@@ -1947,7 +1889,7 @@ function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, sho
   }
 
   function uploadedFor(serviceId: string) {
-    return Boolean(selectedCerts[serviceId] || profile.certificates || approvedDocs.length);
+    return Boolean(selectedCerts.get(serviceId) || profile.certificates || approvedDocs.length);
   }
 
   async function toggleService(s: Service) {
@@ -1989,7 +1931,7 @@ function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, sho
                   <h3 className="text-lg font-black">{s.title}</h3>
                   <p className="text-sm text-[#667085]">{s.sector}</p>
                   {cert && <p className="text-xs text-[#FF7A00] mt-1">Belge / diploma / sertifika istenir</p>}
-                  {hasCert && <p className="text-xs text-[#27C267] mt-1">Belge seçildi: {selectedCerts[s.id] || 'Profil belgesi'}</p>}
+                  {hasCert && <p className="text-xs text-[#27C267] mt-1">Belge seçildi: {selectedCerts.get(s.id) || 'Profil belgesi'}</p>}
                 </div>
                 <span className={`text-xs px-3 py-1 rounded-full ${active ? 'bg-[#27C267] text-white' : cert ? 'bg-[#FFF4EA] text-[#FF7A00]' : 'bg-gray-100 text-[#475467]'}`}>
                   {active ? 'Aktif' : cert ? 'Belge gerekli' : 'Ekle'}
@@ -2006,7 +1948,7 @@ function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, sho
                     onChange={async(e) => {
                       const file = e.target.files?.[0];
                       if (file) {
-                        if(await submitDocument(file, cert ? 'Sertifika / Diploma / Ustalık Belgesi' : 'Hizmet Belgesi', s.title))setSelectedCerts((prev:any)=>({...prev,[s.id]:file.name}));
+                        if(await submitDocument(file, cert ? 'Sertifika / Diploma / Ustalık Belgesi' : 'Hizmet Belgesi', s.title))setSelectedCerts(prev=>new Map(prev).set(s.id,file.name));
                       }
                     }}
                   />
@@ -2027,14 +1969,21 @@ function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, sho
   );
 }
 
-function ProfilePage({ t, role, profile, updateProfile, saveProfile }: any) {
+function ProfilePage({ en, t, role, profile, updateProfile, saveProfile }: any) {
+  const [professional,choose] = useState(role === 'provider')
   return (
     <div className="space-y-5">
-      <h2 className="text-[28px] leading-tight font-black text-[#101828]">{t.profile}</h2>
-      <div className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0] space-y-3">
-        <Input label={t.name} value={profile.fullName} onChange={(v: string) => updateProfile('fullName', v)} />
-        <Input label={t.location} value={profile.location} onChange={(v: string) => updateProfile('location', v)} />
-        <button onClick={saveProfile} className="w-full py-4 rounded-2xl bg-[#27C267] text-white font-black">{t.save}</button>
+      <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm">
+        <ProfileHeader en={en} profile={profile} professional={professional} choose={choose}/>
+        <ProfileField title={en?'Full name':'Ad soyad'} value={profile.fullName} change={v=>updateProfile('fullName',v)}/>
+        <p className="text-sm text-slate-600">{professional?(en?'Describe your work. Switch to Offer services to send offers.':'Uzmanlığını tanıt. Teklif vermek için Hizmet Ver bölümüne geç.'):(en?'Choose a service for tailored questions. Use a district, no street address.':'Hizmeti seçtiğinde işe özel sorular açılır. Konuma açık adres yerine ilçe yaz.')}</p>
+        {professional && <>
+          <ProfileField title={en?'Business or professional name':'Firma veya bireysel çalışma adı'} value={profile.company} change={v=>updateProfile('company',v)} />
+          <ProfessionFields en={en} services={allServices} profile={profile} update={updateProfile} />
+          <ProfileField title={en?'Experience':'Deneyim'} value={profile.experience} change={v=>updateProfile('experience',v)} />
+        </>}
+        <ProfileField title={en?'District or city':'İlçe veya şehir'} value={profile.location} change={v=>updateProfile("location",v)}/>
+        <button disabled={!profile.fullName?.trim()} onClick={saveProfile} className="w-full rounded-2xl bg-emerald-700 py-3.5 font-bold text-white disabled:opacity-50">{en?"Save profile":"Profili kaydet"}</button>
       </div>
     </div>
   );
@@ -2175,18 +2124,18 @@ function Notifications() {
   return <div className="space-y-4"><h2 className="text-[28px] leading-tight font-black text-[#101828]">Bildirimler</h2><EmptyState title="Henüz bildirim yok" text="Talep ve teklif hareketleri burada görünecek." /></div>;
 }
 
-function BottomNav({ role, page, setPage, t }: any) {
+function BottomNav({ unread, role, page, setPage, t }: any) {
   const items = role === 'buyer'
     ? [
         { key: 'neoHome', label: t.buyer, icon: Search },
         { key: 'jobs', label: t.jobs, icon: Briefcase },
-        { key: 'offers', label: t.offers, icon: FileText },
+        { key: 'offers', label: unread ? t.offers+' ('+unread+')' : t.offers, icon: FileText },
         { key: 'settings', label: 'Ayarlar', icon: User },
       ]
     : [
         { key: 'providerHome', label: 'Panel', icon: Search },
         { key: 'jobs', label: t.openJobs, icon: Briefcase },
-        { key: 'offers', label: t.offers, icon: FileText },
+        { key: 'offers', label: unread ? t.offers+' ('+unread+')' : t.offers, icon: FileText },
         { key: 'settings', label: 'Ayarlar', icon: User },
       ];
 
