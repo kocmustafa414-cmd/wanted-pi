@@ -1,5 +1,6 @@
 'use client';
 
+import {AccountSettings,ServiceGrid,JobIcon} from '../components/account-settings'
 import {Conversation,ChatContext,useInbox} from '../components/offer-chat'
 import {JobList, Quote, ProfileField, ProfileHeader} from '../components/professional'
 import {ProfessionFields, ServiceDetails} from '../components/service-profile';
@@ -143,51 +144,6 @@ const OFFER_FEE_PI = 0.314;
 const DEMO_PI_TL = 35;
 const OFFER_FEE_TL = Number((OFFER_FEE_PI * DEMO_PI_TL).toFixed(2));
 
-
-const WANTED_APP_URL = 'https://wanted-pi-chi.vercel.app';
-const WANTED_SHARE_TEXT = `🚀 Wanted.pi aktif!
-
-Pi Browser ile aç:
-${WANTED_APP_URL}
-
-Destek için:
-✅ Pi Browser’dan aç
-✅ Giriş yap
-✅ Uygulamada gezin
-✅ Pi test ödeme ekranına kadar ilerle
-
-wanted.pi domain claim desteği için teşekkürler 💜`;
-
-async function shareWantedApp() {
-  try {
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      await navigator.share({
-        title: 'Wanted.pi',
-        text: WANTED_SHARE_TEXT,
-        url: WANTED_APP_URL,
-      });
-      return;
-    }
-
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(WANTED_SHARE_TEXT);
-      alert('Wanted.pi davet mesajı kopyalandı. Telegram veya WhatsApp grubuna yapıştırabilirsin.');
-      return;
-    }
-
-    if (typeof window !== 'undefined') {
-      window.prompt('Bu mesajı kopyalayıp paylaş:', WANTED_SHARE_TEXT);
-    }
-  } catch (error) {
-    console.log('Share failed:', error);
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(WANTED_SHARE_TEXT);
-      alert('Paylaşım açılmadı ama davet mesajı kopyalandı. Telegram veya WhatsApp grubuna yapıştırabilirsin.');
-    } else if (typeof window !== 'undefined') {
-      window.prompt('Bu mesajı kopyalayıp paylaş:', WANTED_SHARE_TEXT);
-    }
-  }
-}
 
 const t = {
   app: 'Wanted.pi',
@@ -635,9 +591,11 @@ export default function AppPage() {
   const [entry,setEntry]=useState<'buyer'|'provider'|null>(null)
   const [phase,setPhase]=useState<'idle'|'login'|'server'|'failed'|'offline'>('idle')
   const [searchEntry,setSearchEntry]=useState('')
+  const [entryJob,setEntryJob]=useState<Service|null>(null)
   function openEntry(mode:'buyer'|'provider'){
     setLandingMenuOpen(false)
     setEntry(mode)
+    setEntryJob(null)
     setSearchEntry('')
     setPhase('idle')
     window.scrollTo(0,0)
@@ -706,7 +664,14 @@ export default function AppPage() {
         id:job.id,jobId:job.id,requestId:job.requestId,offerId:job.offerId,buyerKey:'buyer',providerKey:'provider',
         amount:job.price,currency:'Pi',paymentMethod:'Demo Escrow',status:'pending_funding',createdAt:job.startedAt
       }))
-      if(initial){setEntry(null);setRole(mode);setPage(mode==='buyer'?'neoHome':'providerHome')}
+      if(initial){
+        const saved=state.profile?.[0]
+        const ready=saved?.fullName?.trim()&&(mode==='buyer'?saved.location?.trim():saved.company?.trim()&&saved.profession?.trim())
+        setEntry(null);setRole(mode)
+        setPage(entryJob&&!ready?'profile':mode==='buyer'?'neoHome':'providerHome')
+        setEntryJob(null)
+        window.scrollTo(0,0)
+      }
       return true
     }catch(error){
       if(epoch!==generation.current)return false
@@ -911,13 +876,33 @@ export default function AppPage() {
         <button className="py-2 text-emerald-800 font-bold" onClick={()=>{leaveService();setEntry(null);const url=new URL(location.href);url.searchParams.delete('service');history.replaceState(history.state,'',url)}}>← {en?'Home':'Ana sayfa'}</button>
         <h1 className="text-2xl font-black">{entry==='buyer'?(en?'Request a service':'Hizmet Al'):(en?'Offer a service':'Hizmet Ver')}</h1>
         <p>{entry==='buyer'?(en?'Explore services. Sign in to post a request and compare offers.':'Hizmetleri incele. Talep oluşturmak ve teklifleri karşılaştırmak için giriş yap.'):(en?'Explore professions. Sign in to edit your profile and send offers.':'Meslekleri incele. Profilini düzenlemek ve teklif vermek için giriş yap.')}</p>
-        <button disabled={waiting} className="w-full rounded-2xl bg-emerald-700 text-white font-bold p-4 disabled:opacity-75" onClick={()=>void syncService('state',{},entry,true)}>
+        <button id="service-login" disabled={waiting} className="w-full rounded-2xl bg-emerald-700 text-white font-bold p-4 disabled:opacity-75" onClick={()=>void syncService('state',{},entry,true)}>
           {phase==='login'?(en?'Waiting for Pi approval…':'Pi onayı bekleniyor…'):phase==='server'?(en?'Checking session…':'Oturum doğrulanıyor…'):(en?'Sign in with Pi':'Pi ile giriş yap')}
         </button>
         <div role="status" className="text-sm text-red-800">{phase==='failed'?(en?'Sign-in incomplete. Open in Pi Browser and try again.':'Giriş tamamlanamadı. Pi Browser içinde tekrar dene.'):phase==='offline'?(en?'Service unavailable. Please try again.':'Hizmet sunucusuna ulaşılamadı. Tekrar dene.'):null}</div>
-        <input type="search" className="w-full border rounded-xl p-3" placeholder={en?'Search the Turkish catalog':'Hizmet veya meslek ara'} aria-label={en?'Search':'Ara'} value={searchEntry} onChange={e=>setSearchEntry(e.target.value)}/>
+        <input type="search" className="w-full border rounded-xl p-3" placeholder={en?'Search the Turkish catalog':'Hizmet veya meslek ara'} aria-label={en?'Search':'Ara'} value={searchEntry} onChange={e=>{setEntryJob(null);setSearchEntry(e.target.value)}}/>
         {!items.length && <p>{en?'No results':'Sonuç bulunamadı'}</p>}
-        <ul className="divide-y">{items.map((s,i)=><li key={s.id+'-'+i} className="py-3"><strong>{s.title}</strong><div className="text-sm text-slate-600">{s.sector}</div></li>)}</ul>
+        <ul className="divide-y divide-slate-100">{items.map((s,i)=>{
+          const expanded=entryJob===s
+          return <li key={s.id+'-'+i}>
+            <button type="button" aria-expanded={expanded} disabled={waiting} className="flex w-full text-left gap-3 items-center py-3" onClick={e=>{
+              setEntryJob(expanded?null:s)
+              const row=e.currentTarget.parentElement
+              if(!expanded)requestAnimationFrame(()=>row?.scrollIntoView({block:'nearest'}))
+            }}>
+              <JobIcon job={s}/>
+              <span className="flex-1 min-w-0"><strong className="block leading-tight">{s.title}</strong><span className="text-sm text-slate-600">{s.sector}</span></span>
+              <ChevronRight size={18} className={expanded?'rotate-90 text-emerald-700':'text-slate-400'}/>
+            </button>
+            {expanded&&<div className="mb-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+              <p role="status">{entry==='buyer'?(en?'Create a profile to request a service.':'Hizmet almak için profil oluştur.'):(en?'Create a provider profile to offer services.':'Hizmet vermek için hizmet veren profili oluştur.')}{' '}{en?'Already have one? Sign in with Pi.':'Profilin varsa Pi ile giriş yap.'}</p>
+              <button type="button" disabled={waiting} className="mt-2 min-h-11 font-bold text-emerald-800" onClick={()=>{
+                document.getElementById('service-login')?.scrollIntoView({block:'center'})
+                void syncService('state',{},entry,true)
+              }}>{en?'Sign in with Pi':'Pi ile giriş yap'} →</button>
+            </div>}
+          </li>
+        })}</ul>
       </section>
     </main>
   }
@@ -1008,9 +993,8 @@ export default function AppPage() {
         {page === 'offers' && <ChatContext.Provider value={inbox}>{inbox.error&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{en?"Message count unavailable.":"Okunmamış mesaj sayısı alınamadı."}</p>}<ProviderOffers t={t} offers={offers} jobs={jobs} completeJob={completeJob} /></ChatContext.Provider>}
         {page === 'notifications' && <Notifications />}
         {page === 'profile' && <ProfilePage en={en} t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
-        {page === 'providerSettings' && <ProviderSettingsPage t={t} profile={profile} setPage={setPage} setRole={leaveService} />}
         {page === 'serviceAdd' && <ServiceAddPage saveServices={(services:string[])=>syncService('profile',{...profile,services})} t={t} profile={profile} documents={documents} updateProfile={updateProfile} showToast={showToast} submitDocument={submitDocument} />}
-      {page === 'settings' && <BuyerSettingsPage t={t} profile={profile} setPage={setPage} setRole={leaveService} />}
+      {page === 'settings' && <AccountSettings provider en={en} profile={profile} edit={()=>{setPage('profile');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} services={()=>{setPage('serviceAdd');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} logout={leaveService} status={piPaymentStatus} payment={()=>{leaveService();viewPayment()}} />}
         <BottomNav unread={inbox.total} role={role} page={page} setPage={setPage} t={t} />
 
         {offerTarget && (
@@ -1051,7 +1035,7 @@ export default function AppPage() {
       {page === 'offers' && <ChatContext.Provider value={inbox}>{inbox.error&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{en?"Message count unavailable.":"Okunmamış mesaj sayısı alınamadı."}</p>}<BuyerIncomingOffers t={t} offers={offers} jobs={jobs} reviews={reviews} completeJob={completeJob} onReview={setReviewTarget} selectOffer={selectOffer} ignoreOffer={ignoreOffer} /></ChatContext.Provider>}
       {page === 'notifications' && <Notifications />}
       {page === 'profile' && <ProfilePage en={en} t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
-      {page === 'settings' && <BuyerSettingsPage t={t} profile={profile} setPage={setPage} setRole={leaveService} />}
+      {page === 'settings' && <AccountSettings provider={false} en={en} profile={profile} edit={()=>{setPage('profile');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} services={()=>{setPage('serviceAdd');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} logout={leaveService} status={piPaymentStatus} payment={()=>{leaveService();viewPayment()}} />}
 
       {selectedService && (
         <BottomSheet onClose={() => setSelectedService(null)}>
@@ -1231,7 +1215,7 @@ function Shell({ children, t, role, setRole, setPage }: any) {
             <span className="text-[11px] font-bold text-[#667085] bg-white border border-[#EAECF0] px-3 py-1.5 rounded-full shadow-sm">{role === 'buyer' ? 'Hizmet Alan' : role === 'provider' ? 'Hizmet Veren' : 'Admin'}</span>
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto px-5 pb-32 pt-3">{children}</main>
+        <main data-service-scroll="" className="flex-1 overflow-y-auto px-5 pb-32 pt-3">{children}</main>
       </div>
     </div>
   );
@@ -1422,7 +1406,7 @@ function RequestWizard({ en, t, service, onSave }: any) {
   const update = (key: string, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
   return (
     <div className="space-y-4">
-      <div><p className="text-sm text-[#27C267] font-bold">Seçilen Hizmet</p><h2 className="text-[28px] leading-tight font-black text-[#101828]">{service.icon} {service.title}</h2><p className="text-[#667085]">{service.sector}</p></div>
+      <div><p className="text-sm text-[#27C267] font-bold">Seçilen Hizmet</p><h2 className="text-[28px] leading-tight font-black text-[#101828]"><JobIcon job={service}/> {service.title}</h2><p className="text-[#667085]">{service.sector}</p></div>
       <Input label={t.budget} value={form.budget} onChange={(v: string) => update('budget', v)} />
       <Input label={t.date} value={form.date} onChange={(v: string) => update('date', v)} />
       <ServiceDetails en={en} job={service.title} value={form.description} change={v=>update("description",v)} />
@@ -1617,20 +1601,7 @@ function ProviderHome({ en, t, profile, providerReady, providerVerified, provide
         <button disabled={!profile.fullName?.trim()} onClick={saveProfile} className="w-full rounded-2xl bg-emerald-700 py-3.5 font-bold text-white disabled:opacity-50">{en?"Save profile":"Profili kaydet"}</button>
       </div>
 
-      <div className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0]">
-        <h3 className="text-xl font-black text-[#101828] mb-3">{t.myServices}</h3>
-        <div className="grid grid-cols-2 gap-3">
-          {allServices.map((s) => {
-            const value = `${s.sector} / ${s.title}`;
-            const active = profile.services.includes(value);
-            return (
-              <button key={s.id} onClick={() => updateProfile('services', active ? profile.services.filter((x: string) => x !== value) : [...profile.services, value])} className={`rounded-2xl p-3 text-left border ${active ? 'bg-[#EAF8F0] border-[#27C267]' : 'bg-[#F8FAFC] border-transparent'}`}>
-                <div className="text-3xl">{s.icon}</div><b className="block mt-2">{s.title}</b><p className="text-xs text-[#667085]">{s.sector}</p>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <ServiceGrid jobs={allServices} en={en} selected={profile.services} change={items=>updateProfile("services",items)} save={saveProfile} canSave={!!profile.fullName?.trim()} />
     </div>
   );
 }
@@ -1781,154 +1752,6 @@ function EscrowMiniPanel({ job, escrows, mode, updateEscrowStatus }: any) {
   );
 }
 
-function BuyerSettingsPage({ t, profile, setPage, setRole }: any) {
-  const menu = [
-    { title: t.myProfile, desc: 'Adını ve konumunu düzenle.', icon: '👤', tone: '#8B5CF6', action: () => setPage('profile') },
-    { title: 'Şifreler', desc: 'Şifre ve güvenlik tercihlerini yönet.', icon: '🔐', tone: '#7C3AED', action: () => alert('Şifreler demo alanı') },
-    { title: 'Ödemeler', desc: 'Testnet ödeme ekranına git', icon: '💳', tone: '#F59E0B', action: () => window.location.assign('/?view=payment#test-payment') },
-    { title: t.inviteFriend, desc: 'Pi Browser, Telegram veya WhatsApp ile davet mesajını paylaş.', icon: '🔗', tone: '#06B6D4', action: shareWantedApp },
-    { title: t.rateApp, desc: 'Uygulama deneyimini değerlendir.', icon: '⭐', tone: '#EC4899', action: () => alert('Uygulamayı değerlendir demo') },
-    { title: 'Wanted ulaş', desc: 'Destek, iletişim ve geri bildirim alanı.', icon: '✉️', tone: '#3B82F6', action: () => alert('Wanted ulaş alanı sonraki güncellemede aktif edilecek.') },
-    { title: 'Wanted sor', desc: 'Wanted yardımcı ve sık sorulan sorular.', icon: '❓', tone: '#F97316', action: () => alert('Wanted sor alanı sonraki güncellemede aktif edilecek.') },
-    { title: 'Reklam ver', desc: 'Hizmetini daha çok kişiye ulaştır.', icon: '📣', tone: '#F43F5E', action: () => alert('Reklam ver alanı sonraki güncellemede aktif edilecek.') },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <div className="pt-2 flex items-center justify-between">
-        <div>
-          <p className="text-[#667085]">Merhaba,</p>
-          <h2 className="text-[28px] leading-tight font-black text-[#101828]">{profile.fullName || 'Hizmet Alan'}</h2>
-        </div>
-        <div className="w-20 h-20 rounded-full bg-[#EAF8F0] flex items-center justify-center text-4xl text-[#27C267] shadow-sm">
-          W
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-3xl bg-[#EAF8F0]">
-        <div className="whitespace-nowrap py-2 text-sm font-black text-[#15803D] animate-[buyerTicker_3s_ease-out_forwards]">
-          ✦ Güvenli hizmet bul ✦ Teklifleri karşılaştır ✦ Doğrulanmış uzmanlar ✦ Wanted güvencesi ✦ Şeffaf talep sistemi ✦ Güvenli hizmet bul ✦ Teklifleri karşılaştır ✦ Doğrulanmış uzmanlar ✦
-        </div>
-        <style>{`
-          @keyframes buyerTicker {
-            0% { transform: translateX(-55%); }
-            100% { transform: translateX(0); }
-          }
-        `}</style>
-      </div>
-
-      <div className="rounded-[34px] bg-gradient-to-br from-[#0F172A] via-[#111827] to-[#042F2E] p-4 shadow-[0_24px_70px_rgba(15,23,42,0.28)] border border-white/10 space-y-3">
-        {menu.map((item, idx) => (
-          <button
-            key={item.title}
-            onClick={item.action}
-            className="w-full p-4 text-left flex items-center gap-3 rounded-[24px] bg-white/10 border border-white/10 hover:bg-white/15 transition-all animate-[buyerSlide_.35s_ease_forwards] shadow-[inset_0_1px_0_rgba(255,255,255,0.10)]"
-            style={{ animationDelay: `${idx * 35}ms` }}
-          >
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl text-white shadow-[0_0_24px_rgba(255,255,255,0.18)]" style={{ background: item.tone }}>{item.icon}</div>
-            <div className="flex-1">
-              <h3 className="font-black text-lg text-white">{item.title}</h3>
-              <p className="text-sm text-white/65">{item.desc}</p>
-            </div>
-            <ChevronRight className="text-white/70" />
-          </button>
-        ))}
-      </div>
-
-      <button onClick={() => setRole(null)} className="w-full py-4 rounded-2xl bg-[#111] text-white font-black">
-        {t.logout}
-      </button>
-
-      <p className="text-center text-[#667085] text-sm pb-4">{t.version}</p>
-
-      <style>{`
-        @keyframes buyerSlide {
-          from { opacity: 0; transform: translateX(-18px); }
-          to { opacity: 1; transform: translateX(0); }
-        }
-      `}</style>
-    </div>
-  );
-}
-
-
-function ProviderSettingsPage({ t, profile, setPage, setRole }: any) {
-  const menu = [
-    { title: 'Profilim', desc: 'Ad, firma ve uzmanlık bilgilerini düzenle.', icon: '👤', tone: '#8B5CF6', action: () => setPage('profile') },
-    { title: 'Hizmet ekle', desc: 'Yeni meslek/branş ekle, belge yükle ve aktif et.', icon: '➕', tone: '#22C55E', action: () => setPage('serviceAdd') },
-    { title: 'Hizmetlerim', desc: 'Aktif hizmetlerini ve belge durumlarını görüntüle.', icon: '💼', tone: '#10B981', action: () => setPage('serviceAdd') },
-    { title: 'Ödemeler', desc: 'Testnet ödeme ekranına git', icon: '💳', tone: '#F59E0B', action: () => window.location.assign('/?view=payment#test-payment') },
-    { title: 'Şifreler', desc: 'Şifre, bildirim ve güvenlik tercihleri.', icon: '🔐', tone: '#7C3AED', action: () => alert('Şifreler demo alanı') },
-    { title: 'Müşteri yorumları', desc: 'Müşterilerin senin hakkında yazdıkları.', icon: '⭐', tone: '#EC4899', action: () => alert('Müşteri yorumları demo alanı') },
-    { title: 'Pazarlama profilim', desc: 'Rozet, öne çıkarma ve profesyonel görünürlük.', icon: '🚀', tone: '#F97316', action: () => alert('Pazarlama profili demo alanı') },
-    { title: 'Arkadaşına tavsiye et', desc: 'Pi Browser, Telegram veya WhatsApp ile davet mesajını paylaş.', icon: '🔗', tone: '#06B6D4', action: shareWantedApp },
-    { title: 'Wanted ulaş', desc: 'Wanted ekibinden destek al.', icon: '✉️', tone: '#3B82F6', action: () => alert('Wanted ulaş demo alanı') },
-    { title: 'Wanted sor', desc: 'Yardımcı ve sık sorulan sorular.', icon: '❓', tone: '#F43F5E', action: () => alert('Wanted sor demo alanı') },
-  ];
-
-  return (
-    <div className="space-y-6 pb-28">
-      <div className="rounded-[32px] bg-gradient-to-br from-[#0F172A] via-[#111827] to-[#064E3B] p-5 text-white shadow-lg border border-[#1F2937]">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-[#00FFAA] text-lg">Merhaba,</p>
-            <h2 className="text-4xl font-black">{profile.fullName || 'Hizmet Veren'}</h2>
-            <p className="text-gray-300 mt-1">{profile.company || 'Firma / şahıs kaydı'}</p>
-          </div>
-          <div className="w-20 h-20 rounded-full bg-[#00FFAA]/15 border border-[#00FFAA]/40 flex items-center justify-center text-4xl text-[#00FFAA] font-black">
-            W
-          </div>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-3xl bg-[#111827] border border-[#1F2937] shadow-sm">
-        <div className="whitespace-nowrap py-3 text-sm font-black text-[#00FFAA] animate-[providerTicker_3s_ease-out_forwards]">
-          ✦ İş fırsatlarını yakala ✦ Belgeli uzman olarak öne çık ✦ 0.314 Pi teklif sistemi ✦ Güvenli müşteri eşleşmesi ✦
-        </div>
-        <style>{`
-          @keyframes providerTicker {
-            0% { transform: translateX(-55%); }
-            100% { transform: translateX(0); }
-          }
-        `}</style>
-      </div>
-
-      <div className="rounded-[34px] bg-gradient-to-br from-[#0F172A] via-[#111827] to-[#042F2E] p-4 shadow-[0_24px_70px_rgba(15,23,42,0.28)] border border-white/10 space-y-3">
-        {menu.map((item, idx) => (
-          <button
-            key={item.title}
-            onClick={item.action}
-            className="w-full p-4 text-left flex items-center gap-3 rounded-[24px] bg-white/10 border border-white/10 hover:bg-white/15 transition-all animate-[providerSlide_.35s_ease_forwards] shadow-[inset_0_1px_0_rgba(255,255,255,0.10)]"
-            style={{ animationDelay: `${idx * 45}ms` }}
-          >
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl text-white shadow-[0_0_24px_rgba(255,255,255,0.18)]" style={{ background: item.tone }}>
-              {item.icon}
-            </div>
-            <div className="flex-1">
-              <h3 className="font-black text-xl text-white">{item.title}</h3>
-              <p className="text-sm text-white/65 mt-1">{item.desc}</p>
-            </div>
-            <ChevronRight className="text-white/70" />
-          </button>
-        ))}
-      </div>
-
-      <button onClick={() => setRole(null)} className="w-full py-4 rounded-2xl bg-[#111] text-white font-black">
-        Çıkış
-      </button>
-
-      <p className="text-center text-[#667085] text-sm pb-4">{t.version}</p>
-
-      <style>{`
-        @keyframes providerSlide {
-          from { opacity: 0; transform: translateX(-18px); }
-          to { opacity: 1; transform: translateX(0); }
-        }
-      `}</style>
-    </div>
-  );
-}
-
 function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, showToast, submitDocument }: any) {
   const [q, setQ] = useState('');
   const [selectedCerts, setSelectedCerts] = useState(new Map<string,string>());
@@ -1978,7 +1801,7 @@ function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, sho
           return (
             <div key={s.id} className={`rounded-3xl p-4 border bg-white shadow-sm ${active ? 'border-[#27C267]' : 'border-gray-100'}`}>
               <div className="flex gap-3 items-center">
-                <div className="text-4xl">{s.icon}</div>
+                <JobIcon job={s}/>
                 <div className="flex-1">
                   <h3 className="text-lg font-black">{s.title}</h3>
                   <p className="text-sm text-[#667085]">{s.sector}</p>
@@ -2200,7 +2023,7 @@ function BottomNav({ unread, role, page, setPage, t }: any) {
           return (
             <button
               key={item.key}
-              onClick={() => setPage(item.key)}
+              onClick={() => {setPage(item.key);document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}}
               className={`py-2.5 rounded-2xl flex flex-col items-center gap-1 transition-all ${active ? 'bg-[#27C267] text-white shadow-[0_0_18px_rgba(39,194,103,0.45)]' : 'text-white/55 hover:bg-white/10 hover:text-white'}`}
             >
               <Icon size={22} strokeWidth={active ? 2.8 : 2.2} />
