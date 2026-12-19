@@ -1,5 +1,6 @@
 'use client';
 
+import {MenuPanel,type Panel} from '../components/menu-panel';
 import Listings, {LanguagePicker, usePreferences} from '../components/listings';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -445,6 +446,18 @@ export default function AppPage() {
   const [offerDetail, setOfferDetail] = useState<OfferItem | null>(null);
   const {prefs:{lang:bookLang}}=usePreferences()
   const [landingMenuOpen, setLandingMenuOpen] = useState(false);
+  const en=bookLang==='en'
+  const [panel,setPanel]=useState<Panel|null>(null)
+  function openPanel(kind:Panel){setLandingMenuOpen(false);setPanel(kind)}
+  function viewPayment(){
+    setPanel(null)
+    setLandingMenuOpen(false)
+    requestAnimationFrame(()=>{
+      const heading=document.getElementById('test-payment')
+      heading?.focus({preventScroll:true})
+      heading?.scrollIntoView({block:'center'})
+    })
+  }
   const landingToggle=useRef<HTMLButtonElement>(null)
   useEffect(()=>{
     if(!landingMenuOpen)return
@@ -881,24 +894,20 @@ export default function AppPage() {
             </button>
             {landingMenuOpen&&<nav id="landing-menu" aria-label="Wanted.pi Menü"
               className="absolute inset-x-0 top-full mt-2 overflow-y-auto overscroll-contain rounded-3xl border border-[#d9e8e0] bg-white p-2 shadow-2xl">
-                                <LandingMenuAction title="Hizmet Al" desc="Talep oluştur, usta bul" emoji="🔎" tone="orange" onClick={() => { setLandingMenuOpen(false); void syncService('state',{},'buyer',true); }} />
-                  <LandingMenuAction title="Hizmet Ver" desc="Teklif ver, iş bul" emoji="💼" tone="green" onClick={() => { setLandingMenuOpen(false); void syncService('state',{},'provider',true); }} />
-                  <LandingMenuAction title={bookLang==='en'?'White paper':'Beyaz Kâğıt'} desc={bookLang==='en'?'Listings, services and trades':'İlanlar, hizmetler ve takas'} emoji="📖" tone="blue" onClick={() => {setLandingMenuOpen(false);window.location.assign(bookLang==='en'?'/whitepaper?lang=en':'/whitepaper')}} />
-                  <LandingMenuAction title="Yönetici girişi" desc={adminBusy ? 'Hesap doğrulanıyor…' : 'Pi hesabı ile giriş'} emoji="🔒" tone="green" onClick={loginAdmin} />
-                  <LandingMenuAction title="Şifreler" desc="Giriş ve güvenlik tercihleri" emoji="🔐" tone="purple" onClick={() => alert('Şifreler alanı sonraki güncellemede aktif edilecek.')} />
-                  <LandingMenuAction title="Ödemeler" desc="Testnet ödeme ekranına git" emoji="💳" tone="yellow" onClick={() => {setLandingMenuOpen(false);document.getElementById('test-payment')?.scrollIntoView({block:'center'})}} />
-                  <LandingMenuAction title="Arkadaşına tavsiye et" desc="Pi Tarayıcı, Telegram veya WhatsApp ile paylaş" emoji="🔗" tone="blue" onClick={shareWantedApp} />
-                  <LandingMenuAction title="Uygulamayı değerlendir" desc="Kullanma deneyimini değerlendir" emoji="⭐" tone="pink" onClick={() => alert('Değerlendirme alanı sonraki güncellemede aktif edilecek.')} />
+                  <LandingMenuAction title={en?'Request a service':'Hizmet Al'} desc={en?'Find a professional':'Talep oluştur, usta bul'} emoji="🔎" onClick={()=>{setLandingMenuOpen(false);void syncService('state',{},'buyer',true)}} />
+                  <LandingMenuAction title={en?'Offer a service':'Hizmet Ver'} desc={en?'Quote on requests':'Teklif ver, iş bul'} emoji="💼" onClick={()=>{setLandingMenuOpen(false);void syncService('state',{},'provider',true)}} />
+                  <LandingMenuAction title={en?'White paper':'Beyaz Kâğıt'} desc={en?'Listings, services and trades':'İlanlar, hizmetler ve takas'} emoji="📖" onClick={()=>{setLandingMenuOpen(false);window.location.assign(en?'/whitepaper?lang=en':'/whitepaper')}} />
+                  <LandingMenuAction title={en?'Admin sign-in':'Yönetici girişi'} desc={adminBusy?'…':en?'Sign in with Pi':'Pi hesabı ile giriş'} emoji="🔒" onClick={()=>{setLandingMenuOpen(false);void loginAdmin()}} />
+                  <LandingMenuAction title={en?'Passwords':'Şifreler'} desc={en?'Pi sign-in and security':'Pi ile giriş ve hesap güvenliği'} emoji="🔐" onClick={()=>openPanel('security')} />
+                  <LandingMenuAction title={en?'Payments':'Ödemeler'} desc={en?'Latest status and Testnet limits':'Son durum ve Testnet sınırları'} emoji="💳" onClick={()=>openPanel('pay')} />
+                  <LandingMenuAction title={en?'Invite a friend':'Arkadaşına tavsiye et'} desc={en?'Prepare an invitation':'Davet mesajı hazırla'} emoji="🔗" onClick={()=>openPanel('invite')} />
+                  <LandingMenuAction title={en?'Rate the app':'Uygulamayı değerlendir'} desc={en?'Share private feedback':'Ekibe geri bildirim ver'} emoji="⭐" onClick={()=>openPanel('rate')} />
                   <div className="h-px bg-[#d9e8e0] my-1" />
-                  <LandingMenuAction title="Wanted ulaş" desc="Bizimle iletişime geç" emoji="✉️" tone="blue" onClick={() => alert('Wanted ulaş alanı sonraki güncellemede aktif edilecek.')} />
-                  <LandingMenuAction title="Wanted sor" desc="Sık sorulan sorular" emoji="❓" tone="orange" onClick={() => alert('Wanted sor yardımcı alanı sonraki güncellemede aktif edilecek.')} />
-                  <LandingMenuAction title="Reklam ver" desc="Hizmetini daha çok kişiye ulaştır" emoji="📣" tone="pink" onClick={() => alert('Reklam ver alanı sonraki güncellemede aktif edilecek.')} />
-
-                            <div className="pt-3">
-                <WantedShareCard />
-                <PiTestPaymentCard busy={busy} onClick={startPiTestPayment} status={piPaymentStatus} />
-              </div>
-
+                  <LandingMenuAction title={en?'Contact Wanted':'Wanted ulaş'} desc={en?'Get support or report an issue':'Destek iste veya sorun bildir'} emoji="✉️" onClick={()=>openPanel('contact')} />
+                  <LandingMenuAction title={en?'Ask Wanted':'Wanted sor'} desc={en?'Help, swap draft and updates':'Yardım, takas taslağı ve yenilikler'} emoji="❓" onClick={()=>openPanel('ask')} />
+                  <LandingMenuAction title={en?'Advertise':'Reklam ver'} desc={en?'Prepare an inquiry':'Reklam talebi hazırla'} emoji="📣" onClick={()=>openPanel('ads')} />
+                  <LandingMenuAction title={en?'Share Wanted.pi':'Wanted.pi paylaş'} desc={en?'Share the app link':'Uygulama bağlantısını paylaş'} emoji="↗" onClick={()=>openPanel('share')} />
+                  <LandingMenuAction title={en?'Pi test payment':'Pi Test Ödeme'} desc={en?'View the 0.001 Test-Pi card':'0,001 Test-Pi kartını görüntüle'} emoji="π" onClick={viewPayment} />
             </nav>}
             <style>{`
               #landing-menu{max-height:calc(100vh - 88px);max-height:calc(100dvh - 88px - env(safe-area-inset-bottom));scrollbar-width:thin}
@@ -907,6 +916,7 @@ export default function AppPage() {
             `}</style>
           </header>
 
+          {panel&&<MenuPanel kind={panel} lang={bookLang} status={piPaymentStatus} close={()=>{setPanel(null);landingToggle.current?.focus()}} payment={viewPayment}/>}
           <LandingRoleButton
             title="Hizmet Al"
             desc="Usta, uzman veya çalışan bul. Talep oluştur, teklifleri karşılaştır."
@@ -1120,33 +1130,13 @@ function LandingMenuAction({title,desc,emoji,onClick}:any){
   </button>
 }
 
-function WantedShareCard() {
-  return (
-    <div className="mb-5 rounded-[28px] bg-[#F0FDF4] border border-[#BBF7D0] shadow-[0_12px_34px_rgba(22,163,74,0.08)] p-4">
-      <div className="flex items-start gap-3">
-        <div className="w-12 h-12 rounded-2xl bg-[#16A34A] text-white flex items-center justify-center font-black">↗</div>
-        <div className="flex-1">
-          <h3 className="font-black text-[#101828] text-lg">Wanted.pi paylaş</h3>
-          <p className="text-sm text-[#667085] mt-1">Telegram, WhatsApp veya Pi Browser destek mesajını tek dokunuşla paylaş.</p>
-        </div>
-      </div>
-      <button
-        onClick={shareWantedApp}
-        className="w-full mt-4 py-4 rounded-2xl bg-[#16A34A] text-white font-black active:scale-[0.99]"
-      >
-        Davet Mesajını Paylaş / Kopyala
-      </button>
-    </div>
-  );
-}
-
 function PiTestPaymentCard({ onClick, status, busy }: { onClick: () => void; status: string; busy: boolean }) {
   return (
     <div className="mb-5 rounded-[28px] bg-white border border-[#D1FADF] shadow-[0_14px_40px_rgba(15,23,42,0.07)] p-4">
       <div className="flex items-start gap-3">
         <div className="w-12 h-12 rounded-2xl bg-[#27C267] text-white flex items-center justify-center font-black">π</div>
         <div className="flex-1">
-          <h3 id="test-payment" className="font-black text-[#101828] text-lg">Pi Test Ödeme</h3>
+          <h3 id="test-payment" tabIndex={-1} className="font-black text-[#101828] text-lg">Pi Test Ödeme</h3>
           <p className="text-sm text-[#667085] mt-1">Önce bekleyen işlem kontrol edilir. Yeni ödeme için ayrıca onay vermen gerekir.</p>
         </div>
       </div>

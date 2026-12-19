@@ -1,4 +1,5 @@
 'use client'
+import Exchanges from './exchanges'
 import credits from '../assets/demo-photos/credits.json'
 import {catalog,models} from '../lib/catalog'
 import {citiesFor,districtsFor} from '../lib/geography'
@@ -225,6 +226,7 @@ export default function Market({slug}:{slug:string}){
  const d=selected?.data
  const topics=chats.filter(m=>m.listing_id===route)
  const active=selected?.mine?thread:topics[0]?.buyer_id
+ const exchange=(target?:Entry)=>logged&&<Exchanges key={target?.id||'inbox'} en={en} rows={rows} target={target} call={cmd=>request(token.current,'exchange',cmd)} logout={()=>report(Error('401'))}/>
  const chatButton=<button disabled={loading||status!=='ready'} onClick={()=>run(async()=>{if(logged)await syncMessages();else await auth();go('messages')})}><Mail size={16}/>{inbox}</button>
  const reload=<button disabled={loading} onClick={()=>run(async()=>{await refresh();if(logged)await syncMessages()})}><RefreshCw size={15}/>{retry}</button>
  return <section className="land market" lang={lang}>
@@ -254,6 +256,7 @@ export default function Market({slug}:{slug:string}){
  {status!=='ready'&&<p>{t('Bağlantı doğrulanmadan kaydedilemez.','Saving requires a connection.')}</p>}
  <button type="submit" className="primary wide" disabled={status!=='ready'||loading}><Check/>{logged?save:t('Pi ile giriş yap ve kaydet','Sign in with Pi and save')}</button></>}
  </form>:route==='messages'?<>
+ {exchange()}
  <div className="heading"><h1>{inbox}</h1>{reload}</div>
  {!logged?<button disabled={loading||status!=='ready'} onClick={()=>run(async()=>{if(logged)await syncMessages();else await auth()})}>{enter}</button>:<>
  <small>{t('Son 500 mesaj · Yeni mesajlar için yenileyin.','Latest 500 messages · Refresh for updates.')}</small>
@@ -276,6 +279,7 @@ export default function Market({slug}:{slug:string}){
  <div className="panel"><small>{seller}</small><h2>{d.owner}</h2>
  {selected.demo?<p>{t('Bu bir örnektir. Görsel temsili, fiyat kurgusaldır. Mesaj gönderilemez.','Illustrative listing with a fictional price. Messaging is unavailable.')}</p>:!logged?<button disabled={loading||status!=='ready'} onClick={()=>run(async()=>{if(logged)await syncMessages();else await auth()})}>{enter}</button>:<>
  <div className="actions">{chatButton}{reload}</div>
+ {exchange(selected)}
  {selected.mine&&<label>{t('Konuşma','Conversation')}<select value={thread} onChange={e=>{pick(e.target.value);type('')}}><option value="">{topics.length?choose:t('Mesaj yok','No messages')}</option>{[...new Set(topics.map(m=>m.buyer_id))].map(id=><option key={id} value={id}>{id.slice(0,8)}</option>)}</select></label>}
  {(!selected.mine||active)&&<>
  {topics.filter(m=>m.buyer_id===active).reverse().map((m,i)=><p key={i} className={m.mine?'sent':'received'}>{m.body}<small>{new Date(m.created_at).toLocaleString(en?'en-US':'tr-TR')}</small></p>)}

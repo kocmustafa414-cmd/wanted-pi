@@ -11,6 +11,12 @@ const calls=[]
 let who='buyer',responses=[]
 async function mock(url,opt){
  if(url==='https://api.minepi.com/v2/me')return Response.json({uid:who})
+ if(url==='https://kwiedrlhjhkxvzrvwmjk.supabase.co/rest/v1/rpc/wanted_exchange'){
+  const body=JSON.parse(opt.body)
+  assert.equal(body.actor,buyer)
+  assert.deepEqual(body.cmd,{op:'accept',id,version:1})
+  return Response.json({id})
+ }
  assert.ok(url.startsWith('https://kwiedrlhjhkxvzrvwmjk.supabase.co/rest/v1/market_'))
  assert.ok(!opt.headers.Authorization)
  calls.push([url,opt.method,opt.body&&JSON.parse(opt.body)])
@@ -61,6 +67,13 @@ async function main(){
  testEnv.WANTED_TESTNET_SUPABASE_URL='https://kwiedrlhjhkxvzrvwmjk.supabase.co'
  assert.equal((await req('list',{},true,'https://other.invalid')).status,403)
  for(const a of ['create','send','messages','update','favorite','delete'])assert.equal((await req(a,{id},false)).status,401)
+ assert.equal((await req('exchange',{op:'list'},false)).status,401)
+ assert.equal((await req('exchange',{op:'list'})).status,503)
+ testEnv.WANTED_TESTNET_EXCHANGE='enabled'
+ assert.equal((await req('exchange',{op:'create',wanted:id,offered:id,wantedRev:rev,offeredRev:rev,days:1,terms:'offer'})).status,400)
+ assert.equal((await req('exchange',{op:'counter',id,version:1,terms:'offer',days:0})).status,400)
+ assert.equal((await req('exchange',{op:'accept',id,version:1,actor:owner,state:'completed'})).status,200)
+ delete testEnv.WANTED_TESTNET_EXCHANGE
  const data=values(category)
  const photo=fs.readFileSync(path.join(source,'../assets/demo-photos/demo-01.jpg'))
  const jpeg='data:image/jpeg;base64,'+photo.toString('base64')

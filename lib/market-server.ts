@@ -18,12 +18,13 @@ export async function market(req:Request){
  const base=process.env.WANTED_TESTNET_SUPABASE_URL?.replace(/\/$/,'')
  const key=process.env.WANTED_TESTNET_STORAGE_KEY
  if(!base||sha(base)!=='3eb1873213df982a50fce318dc5559339078a13b19d09cd1492ecb8be334486f'||!key?.startsWith('sb_secret_'))return reply(503)
+ const trades=process.env.WANTED_TESTNET_EXCHANGE==='enabled'
  const options={cache:'no-store',redirect:'error'} as const
  async function db(path:string,method='GET',body?:unknown):Promise<Row[]>{
   const res=await fetch(base+'/rest/v1/market_'+path,{...options,method,signal:AbortSignal.timeout(12000),
    headers:{apikey:key!,'Content-Type':'application/json',Prefer:'return=representation'},
    body:body===undefined?undefined:JSON.stringify(body)})
-  if(!res.ok)throw Error('database')
+  if(!res.ok)throw Error(res.status===409?'conflict':'database')
   return res.json()
  }
  try{
@@ -53,7 +54,7 @@ export async function market(req:Request){
   if(action==='list'){
    const offset=input.offset??0
    if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)return reply(400)
-   const rows=await db('listings?select='+cols+'&order=created_at.desc,id.asc&limit=50&offset='+offset)
+   const rows=await db('listings?'+(trades?'exchange_closed=eq.false&':'')+'select='+cols+'&order=created_at.desc,id.asc&limit=50&offset='+offset)
    const ids=rows.map(r=>r.id).join(',')
    const fav=user&&ids?await db('favorites?user_id=eq.'+user+'&listing_id=in.('+ids+')&select=listing_id'):[]
    return reply(200,rows.map(({owner_id,data,...r})=>({...r,data,mine:owner_id===user,
@@ -61,6 +62,33 @@ export async function market(req:Request){
     photos:Array.from({length:Math.min(8,+data.imageCount||0)},(_,i)=>'/api/market?id='+r.id+'&photo='+i+'&v='+r.rev)})))
   }
   if(!user)return reply(401)
+  if(action==='exchange'){
+   if(!trades)return reply(503)
+   const {op,terms,days,version,wanted,offered,wantedRev,offeredRev}=input
+   if(!['list','create','counter','accept','decline','cancel','confirm','dispute'].includes(op)||len>5000)return reply(400)
+   const cmd:Record<string,unknown>={op}
+   if(op==='create'){
+    if(![wanted,offered,wantedRev,offeredRev].every(v=>typeof v==='string'&&uuid.test(v))||wanted===offered)return reply(400)
+    Object.assign(cmd,{wanted,offered,wantedRev,offeredRev})
+   }else if(op!=='list'){
+    if(typeof id!=='string'||!uuid.test(id)||!Number.isSafeInteger(version)||version<1||version>100)return reply(400)
+    Object.assign(cmd,{id,version})
+   }
+   if(op==='create'||op==='counter'){
+    if(![1,3,7].includes(days))return reply(400)
+    cmd.days=days
+   }
+   if(op==='create'||op==='counter'||op==='dispute'){
+    if(typeof terms!=='string'||terms.trim().length<5||terms.length>600)return reply(400)
+    cmd.terms=terms.trim()
+   }
+   const result=await fetch(base+'/rest/v1/rpc/wanted_exchange',{...options,method:'POST',
+    headers:{apikey:key,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),
+    body:JSON.stringify({actor:user,cmd})})
+   if(!result.ok)return reply(result.status===409?409:503)
+   const data=await result.json()
+   return data?reply(200,data):reply(409)
+  }
   if(action==='messages'){
    const rows=await db('messages?or=(buyer_id.eq.'+user+',owner_id.eq.'+user+')&order=created_at.desc&limit=500')
    return reply(200,rows.map(r=>({listing_id:r.listing_id,buyer_id:r.buyer_id,body:r.body,created_at:r.created_at,mine:r.sender_id===user})))
@@ -117,6 +145,6 @@ export async function market(req:Request){
    return reply(200,{ok:true})
   }
   return reply(400)
- }catch{return reply(503)}
+ }catch(err){return reply(err instanceof Error&&err.message==='conflict'?409:503)}
 }
 const photoIndex=/^[0-7]$/
