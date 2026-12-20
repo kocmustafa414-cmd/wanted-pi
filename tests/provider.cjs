@@ -41,6 +41,13 @@ async function run(){
  const {who:owner,args}=JSON.parse(calls[0][1].body)
  assert.ok(['iban','tcNo','phone','piWallet'].every(key=>!(key in args)))
  assert.ok(owner&&!args.owner_uid)
+ for(const extra of [{contactEmail:'bad'},{contactPhone:'0'},{contactPhone:'abcdefg'},{contactEmail:123}]){
+  assert.equal((await send({...data,args:{...data.args,...extra}})).status,400)
+ }
+ const contacts={contactEmail:'qa@example.org',contactPhone:'+12025550123'}
+ assert.equal((await send({...data,args:{...data.args,...contacts}})).status,200)
+ assert.equal(JSON.parse(calls.at(-1)[1].body).args.contactEmail,contacts.contactEmail)
+ assert.equal(JSON.parse(calls.at(-1)[1].body).args.contactPhone,contacts.contactPhone)
  for(const op of ['wallet','approve','payment','escrow','__proto__'])assert.equal((await send({...data,op})).status,400)
  for(const op of ['offer','review','message','select','complete','ignore'])assert.equal((await send({...data,op,args:{id:-1}})).status,400)
  assert.equal((await send({...data,op:'request',args:{job:'Demo',title:'Test',phone:'private',status:'completed'}})).status,200)

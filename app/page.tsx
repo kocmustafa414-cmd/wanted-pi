@@ -124,6 +124,8 @@ type EscrowItem = {
 };
 
 type Profile = {
+  contactEmail?: string;
+  contactPhone?: string;
   fullName: string;
   phone: string;
   location: string;
@@ -727,6 +729,7 @@ export default function AppPage() {
     if(await syncService('ignore',{id})){setOfferDetail(null);showToast(t.ignored)}
   }
   async function saveProfile(){
+    if(contactIssue(profile)){showToast(en?'Check your contact details.':'İletişim bilgilerini kontrol et.');return}
     if(!profile.fullName.trim()){showToast(t.completeProfile);return}
     if(await syncService('profile',profile))showToast('Profil kaydedildi')
   }
@@ -947,23 +950,25 @@ export default function AppPage() {
           </header>
 
           {panel&&<MenuPanel kind={panel} lang={bookLang} status={piPaymentStatus} close={()=>{setPanel(null);landingToggle.current?.focus()}} payment={viewPayment}/>}
-          <LandingRoleButton
-            title="Hizmet Al"
-            desc="Usta, uzman veya çalışan bul. Talep oluştur, teklifleri karşılaştır."
-            icon={<Search size={28} />}
-            tone="buyer"
-            onClick={() => { openEntry('buyer'); }}
-          />
-
           <LandingWantedCenter />
 
-          <LandingRoleButton
-            title="Hizmet Ver"
-            desc="Profilini oluştur, işlere teklif ver, Pi destekli pazarda görünür ol."
-            icon={<Building2 size={28} />}
-            tone="provider"
-            onClick={() => { openEntry('provider'); }}
-          />
+          <div className="grid gap-3">
+            <LandingRoleButton
+              title="Hizmet Al"
+              desc="Usta, uzman veya çalışan bul. Talep oluştur, teklifleri karşılaştır."
+              icon={<Search size={28} />}
+              tone="buyer"
+              onClick={() => { openEntry('buyer'); }}
+            />
+
+            <LandingRoleButton
+              title="Hizmet Ver"
+              desc="Profilini oluştur, işlere teklif ver, Pi destekli pazarda görünür ol."
+              icon={<Building2 size={28} />}
+              tone="provider"
+              onClick={() => { openEntry('provider'); }}
+            />
+          </div>
 
           <Listings />
 
@@ -1127,16 +1132,16 @@ function LandingRoleButton({ title, desc, icon, tone, onClick }: any) {
   return (
     <button
       onClick={onClick}
-      className={`w-full rounded-[30px] border ${style} p-4 flex items-center gap-4 text-left shadow-[0_18px_45px_rgba(15,23,42,0.08)] active:scale-[0.99]`}
+      className={`w-full min-h-[144px] rounded-[30px] border ${style} p-4 flex items-center gap-4 max-[370px]:gap-2 max-[370px]:p-3 text-left shadow-[0_18px_45px_rgba(15,23,42,0.08)] active:scale-[0.99]`}
     >
-      <div className="w-16 h-16 rounded-3xl bg-white flex items-center justify-center shadow-sm text-[#12864F]">
+      <div className="w-16 h-16 shrink-0 rounded-3xl bg-white flex items-center justify-center shadow-sm text-[#12864F]">
         {icon}
       </div>
-      <div className="flex-1">
-        <h3 className="text-[26px] leading-tight font-black text-[#101828]">{title}</h3>
+      <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
+        <h3 className="text-[clamp(20px,6.65vw,26px)] leading-tight font-black text-[#101828]">{title}</h3>
         <p className="text-sm text-[#667085] mt-1 leading-snug">{desc}</p>
       </div>
-      <div className="w-10 h-10 rounded-full bg-white/90 flex items-center justify-center text-[#475467]"><ChevronRight size={22} /></div>
+      <div className="w-10 h-10 shrink-0 rounded-full bg-white/90 flex items-center justify-center text-[#475467]"><ChevronRight size={22} /></div>
     </button>
   );
 }
@@ -1567,6 +1572,7 @@ function ProviderHome({ en, t, profile, providerReady, providerVerified, provide
       <div className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0] space-y-3">
         <h3 className="text-xl font-black text-[#101828]">Hizmet Veren Kaydı</h3>
         <ProfileField title={en?'Full name':'Ad soyad'} value={profile.fullName} change={v=>updateProfile("fullName",v)}/>
+        <ContactFields en={en} profile={profile} update={updateProfile}/>
         <ProfileField title={en?'Business or professional name':'Firma veya bireysel çalışma adı'} value={profile.company} change={v=>updateProfile("company",v)}/>
         <ProfessionFields en={en} services={allServices} profile={profile} update={updateProfile} />
         <ProfileField title={en?'Experience':'Deneyim'} value={profile.experience} change={v=>updateProfile("experience",v)}/>
@@ -1844,6 +1850,28 @@ function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, sho
   );
 }
 
+function contactIssue(p:Profile){
+  const email=p.contactEmail?.trim()||'',phone=p.contactPhone?.trim()||''
+  if(email&&(email.length>254||(!/^[^\s@]+@[^\s@]+$/.test(email)||!email.split("@")[1].includes(".")||email.split("@")[1].split(".").some(part=>!part))))return 'email'
+  if(phone&&(!/^\+?[0-9 ()-]{7,28}$/.test(phone)||!/^\d{7,15}$/.test(phone.replace(/\D/g,''))))return 'phone'
+  return null
+}
+function ContactFields({en,profile,update}:{en:boolean;profile:Profile;update:(key:keyof Profile,value:string)=>void}){
+  const issue=contactIssue(profile)
+  const field='block w-full bg-white text-slate-900 font-normal text-base border border-slate-200 rounded-2xl mt-1 p-3 focus:outline-emerald-700'
+  return <fieldset className="space-y-3 min-w-0 text-sm text-slate-900">
+    <legend className="font-bold">{en?'Private contact details (optional)':'Özel iletişim bilgileri (isteğe bağlı)'}</legend>
+    <p className="text-xs text-slate-600">{en?'Only you can see these details. They are not shown on listings or offers.':'Bu bilgileri yalnızca sen görebilirsin. İlanlarda ve tekliflerde gösterilmez.'}</p>
+    <label className="block font-semibold">{en?'Email address':'E-posta adresi'}
+      <input className={field} type="email" autoComplete="email" maxLength={254} placeholder="isim@example.com" value={profile.contactEmail??''} aria-invalid={issue==='email'} onChange={e=>update('contactEmail',e.target.value)}/>
+    </label>
+    <label className="block font-semibold">{en?'Phone number':'İletişim numarası'}
+      <input className={field} type="tel" autoComplete="tel" maxLength={28} placeholder="+90 5XX XXX XX XX" value={profile.contactPhone??''} aria-invalid={issue==='phone'} onChange={e=>update('contactPhone',e.target.value)}/>
+    </label>
+    {issue&&<p role="status" className="text-red-700">{issue==='email'?(en?'Enter a valid email address.':'Geçerli bir e-posta adresi gir.'):(en?'Enter a phone number with 7–15 digits.':'7–15 rakamlı bir telefon numarası gir.')}</p>}
+  </fieldset>
+}
+
 function ProfilePage({ en, t, role, profile, updateProfile, saveProfile }: any) {
   const [professional,choose] = useState(role === 'provider')
   return (
@@ -1851,6 +1879,7 @@ function ProfilePage({ en, t, role, profile, updateProfile, saveProfile }: any) 
       <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm">
         <ProfileHeader en={en} profile={profile} professional={professional} choose={choose}/>
         <ProfileField title={en?'Full name':'Ad soyad'} value={profile.fullName} change={v=>updateProfile('fullName',v)}/>
+        <ContactFields en={en} profile={profile} update={updateProfile}/>
         <p className="text-sm text-slate-600">{professional?(en?'Describe your work. Switch to Offer services to send offers.':'Uzmanlığını tanıt. Teklif vermek için Hizmet Ver bölümüne geç.'):(en?'Choose a service for tailored questions. Use a district, no street address.':'Hizmeti seçtiğinde işe özel sorular açılır. Konuma açık adres yerine ilçe yaz.')}</p>
         {professional && <>
           <ProfileField title={en?'Business or professional name':'Firma veya bireysel çalışma adı'} value={profile.company} change={v=>updateProfile('company',v)} />

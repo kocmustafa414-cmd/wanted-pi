@@ -24,6 +24,18 @@ function clean(op:string,raw:Record<string,unknown>){
    Object.assign(args,{[k]:value})
   }
  }
+ if(op==='profile'){
+  const email=values.get('contactEmail')
+  const phone=values.get('contactPhone')
+  if(email!==undefined){
+   if(typeof email!=='string'||email.length>254||(email.trim()&&(!/^[^\s@]+@[^\s@]+$/.test(email.trim())||!email.trim().split("@")[1].includes(".")||email.trim().split("@")[1].split(".").some(part=>!part))))return null
+   args.contactEmail=email.trim()
+  }
+  if(phone!==undefined){
+   if(typeof phone!=='string'||phone.length>28||(phone.trim()&&(!/^\+?[0-9 ()-]{7,28}$/.test(phone.trim())||!/^\d{7,15}$/.test(phone.replace(/\D/g,'')))))return null
+   args.contactPhone=phone.trim()
+  }
+ }
  if((op==='profile'&&!args.fullName)||(op==='request'&&(!args.title||!args.job))||
    (op==='offer'&&!args.price)||(op==='message'&&!args.message))return null
  return args
