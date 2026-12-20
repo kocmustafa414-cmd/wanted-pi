@@ -69,6 +69,59 @@ export async function POST(req:Request){
   if(json){
    const {op,mode,args}=await req.json()
    if(typeof op!=='string'||!['buyer','provider'].includes(mode))return reply(400)
+   if(op==='contact'){
+    if(size>2048||!Number.isSafeInteger(args?.job)||args.job<1)return reply(400)
+    const rpc=async(act:string,values:object={})=>{
+     const r=await fetch(base+'/rest/v1/rpc/wanted_contact_v1',{...opts,method:'POST',
+      headers:{apikey:key,'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),
+      body:JSON.stringify({who:owner_uid,mode,job:args.job,act,args:values})})
+     if(!r.ok)throw Error('contact')
+     return r.json()
+    }
+    const apiKey=(process.env.PI_API_KEY||process.env.PI_API_ANAHTARI)?.trim()
+    const enabled=!!apiKey&&process.env.WANTED_TESTNET_CONTACT_PAYMENTS==='enabled'
+    if(args.action==='status')return reply(200,{...await rpc('status'),enabled})
+    if(args.action==='consent'&&mode==='buyer'&&typeof args.email==='boolean'&&typeof args.phone==='boolean')
+     return reply(200,{...await rpc('consent',{email:args.email,phone:args.phone}),enabled})
+    if(mode!=='provider'||!['approve','verify'].includes(args.action))return reply(403)
+    if(!apiKey||(!enabled&&args.action==='approve'))return reply(503)
+    const id=args.payment
+    if(typeof id!=='string'||!/^[-\w]{1,128}$/.test(id))return reply(400)
+    const state=await rpc('status')
+    if(state.paid|| (args.action==='verify'&&state.pending!==id))return reply(409)
+    const pi=async(path:string,body?:object)=>{
+     const r=await fetch('https://api.minepi.com/v2/payments/'+id+path,{...opts,
+      method:body?'POST':'GET',headers:{Authorization:'Key '+apiKey,'Content-Type':'application/json'},
+      body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(10000)})
+     if(!r.ok)throw Error('payment unavailable')
+     const p=await r.json()
+     if(p.identifier!==id||p.network!=='Pi Testnet'||p.user_uid!==uid||p.direction!=='user_to_app'||
+        p.amount!==0.1||p.metadata?.app!=='wanted.pi'||p.metadata?.type!=='contact-test-v1'||
+        p.metadata.job!==String(args.job)||!p.status)throw Error('payment mismatch')
+     return p
+    }
+    const valid=(p:{status:{cancelled:boolean;user_cancelled:boolean}})=>p.status.cancelled===false&&p.status.user_cancelled===false
+    let p=await pi('')
+    if(!valid(p)){
+     if(state.pending===id&&!p.transaction?.txid&&p.status.developer_completed===false&&
+       (p.status.cancelled===true||p.status.user_cancelled===true))
+       return reply(200,{...await rpc('cancel',{payment:id}),enabled})
+     return reply(409)
+    }
+    if(args.action==='approve'){
+     if(p.transaction?.txid||p.status.developer_completed!==false||p.metadata.revision!==String(state.revision))return reply(409)
+     if(p.status.developer_approved!==false&&state.pending!==id)return reply(409)
+     await rpc('reserve',{payment:id,revision:p.metadata.revision})
+     if(p.status.developer_approved===false)p=await pi('/approve',{})
+     return valid(p)&&p.status.developer_approved===true?reply(200,{approved:true}):reply(409)
+    }
+    const tx=p.transaction?.txid
+    if(typeof tx!=='string'||!/^([a-f0-9]{64})$/.test(tx)||p.status.developer_approved!==true||
+       (args.tx!==undefined&&args.tx!==tx))return reply(409)
+    if(p.status.developer_completed===false)p=await pi('/complete',{txid:tx})
+    if(!valid(p)||p.transaction?.txid!==tx||p.status.developer_completed!==true||p.status.transaction_verified!==true)return reply(409)
+    return reply(200,{...await rpc('settle',{payment:id,tx}),enabled})
+   }
    if(op==='chat'){
     const action=args?.action
     const positive=(n:number)=>Number.isSafeInteger(n)&&n>0

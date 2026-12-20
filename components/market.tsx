@@ -283,7 +283,8 @@ export default function Market({slug}:{slug:string}){
  {selected.mine&&<label>{t('Konuşma','Conversation')}<select value={thread} onChange={e=>{pick(e.target.value);type('')}}><option value="">{topics.length?choose:t('Mesaj yok','No messages')}</option>{[...new Set(topics.map(m=>m.buyer_id))].map(id=><option key={id} value={id}>{id.slice(0,8)}</option>)}</select></label>}
  {(!selected.mine||active)&&<>
  {topics.filter(m=>m.buyer_id===active).reverse().map((m,i)=><p key={i} className={m.mine?'sent':'received'}>{m.body}<small>{new Date(m.created_at).toLocaleString(en?'en-US':'tr-TR')}</small></p>)}
- <label>{t('Mesajınız','Your message')}<textarea value={message} maxLength={1200} onChange={e=>type(e.target.value)}/></label>
+ <p className="my-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">{t('Kapora göndermeden önce karşı tarafı doğrula. Cüzdan kurtarma kelimelerini ve doğrulama kodlarını asla paylaşma.','Verify the other person before sending a deposit. Never share wallet recovery words or verification codes.')}</p>
+    <label>{t('Mesajınız','Your message')}<textarea value={message} maxLength={1200} onChange={e=>type(e.target.value)}/></label>
  <button className="primary wide" disabled={loading||!message.trim()} onClick={()=>run(async()=>{await request(token.current,'send',{id:route,buyer_id:active,body:message});type('');await syncMessages()})}><Mail size={16}/>{t('Gönder','Send')}</button></>}</>}</div>
  </div></div></article>:route?<p>{status==='loading'?wait:status==='ready'?t('İlan bulunamadı.','Listing not found.'):''}</p>:<>
  <div className="heading"><h1>{title}</h1><button className="primary" onClick={()=>start()}><Plus size={18}/>{add}</button></div>

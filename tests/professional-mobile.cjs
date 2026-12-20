@@ -60,7 +60,7 @@ try{
  await p.evaluate(()=>show('JobList',true))
  await p.getByText('Prepare offer').waitFor()
  console.log('PASS profile, jobs, quote, mobile, double submit, EN')
- await p.addScriptTag({content:'window.exports={};(()=>{'+transpile('components/offer-chat.tsx')+'})();'})
+ await p.addScriptTag({content:'window.exports={};(()=>{'+transpile('components/contact-access.tsx')+'})();mods["./contact-access"]=window.exports;window.exports={};(()=>{'+transpile('components/offer-chat.tsx')+'})();'})
  await p.evaluate(()=>{
   const h=mods.react.createElement
   const root=window.reactRoot
@@ -102,12 +102,17 @@ try{
  }
  const parts=['BuyerIncomingOffers','ProviderOffers','OfferCard','ActiveJobsPanel','OfferDetail'].map(pick).join('\n')
  const fragment=ts.transpileModule(parts,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText
- await p.addScriptTag({content:'(()=>{const {Conversation}=window.exports;const EscrowMiniPanel=()=>null;'+fragment+';Object.assign(window.exports,{BuyerIncomingOffers,ProviderOffers,OfferDetail})})();'})
+ await p.addScriptTag({content:'(()=>{const {Conversation,JobContact}=window.exports;const EscrowMiniPanel=()=>null;'+fragment+';Object.assign(window.exports,{BuyerIncomingOffers,ProviderOffers,OfferDetail})})();'})
  await p.evaluate(()=>{
   window.present=(name,active)=>{
    const offer={id:28,requestTitle:'QA',company:'QA',status:active?'selected':'pending',message:'Hello'}
    const h=mods.react.createElement
    const value={counts:new Map([[28,2]]),call:async a=>{window.opened=a.id;return {items:[],locked:false}},en:false,refresh:()=>{}}
+   value.buyer=name==='BuyerIncomingOffers'
+   value.contact=async a=>{
+    window.choice=a
+    return {active:true,revision:1,enabled:true,email:!value.buyer,details:value.buyer?{email:'qa@example.org',phone:'123456789'}:{}}
+   }
    window.opened=0
    window.reactRoot.render(h(exports.ChatContext.Provider,{value,key:name+String(active)},h(exports[name],{t:{},offer,offers:[offer],jobs:active?[{id:91,offerId:28,status:'started'}]:[]})))
   }
@@ -120,6 +125,20 @@ try{
   await button.click()
   await p.getByPlaceholder('Mesaj yaz…').waitFor()
   assert.equal(await p.evaluate(()=>window.opened),28)
+  const check=p.getByText('İletişim durumunu kontrol et',{exact:true})
+  assert.equal(await check.count(),active?1:0)
+  if(active){
+   await check.click()
+   if(view==='BuyerIncomingOffers'){
+    await p.getByLabel('qa@example.org').check()
+    await p.getByText('İzni kaydet').click()
+    await p.getByText('Paylaşım tercihin kaydedildi.').waitFor()
+    assert.deepEqual(await p.evaluate(()=>window.choice),{job:91,action:'consent',email:true,phone:false})
+   }else{
+    await p.getByText(/0,1 Test Pi ile aç/).waitFor()
+    assert.equal(await p.getByText('qa@example.org').count(),0)
+   }
+  }
  }
  console.log('PASS pending buyer, provider, detail and accepted chats use same offer')
 }finally{await b.close()}

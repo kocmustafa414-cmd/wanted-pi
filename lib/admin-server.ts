@@ -74,6 +74,28 @@ export async function admin(req: NextRequest) {
     const [exp,nonce,mac] = raw.split('.')
     if (+exp <= now || +exp > now+ttl ||
         !timingSafeEqual(Buffer.from(mac),Buffer.from(sign(exp+'.'+nonce)))) return reply(401,'')
+    if(req.headers.get('x-review')==='reports'){
+      const base=process.env.WANTED_TESTNET_SUPABASE_URL?.replace(/\/$/,'')
+      const key=process.env.WANTED_TESTNET_STORAGE_KEY
+      if(base!=='https://kwiedrlhjhkxvzrvwmjk.supabase.co'||!key?.startsWith('sb_secret_'))return reply(503)
+      let id=null,decision=null
+      if(req.method==='PATCH'){
+        if(req.headers.get('content-type')!=='application/json'||Number(req.headers.get('content-length'))>512)return reply(400)
+        const input=await req.json().catch(()=>null)
+        if(!Number.isSafeInteger(input?.id)||input.id<1||!['dismissed','escalated'].includes(input.decision))return reply(400)
+        id=input.id
+        decision=input.decision
+      }else if(req.method!=='PUT')return reply(405)
+      const response=await fetch(base+'/rest/v1/rpc/wanted_report_review',{
+        method:'POST',headers:{apikey:key,'Content-Type':'application/json'},
+        body:JSON.stringify({case_number:id,decision,operator_hash:createHmac('sha256',secret).update('review:'+uid).digest('hex')}),
+        cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)
+      })
+      if(!response.ok)return reply(503)
+      const data=await response.json()
+      if(data.conflict)return reply(409)
+      return Array.isArray(data.reports)?reply(200,undefined,{reports:data.reports}):reply(503)
+    }
     if(req.method==='PUT'&&req.headers.has('x-document')){
       const path=req.headers.get('x-document')||''
       if(!/^[a-f0-9]{64}\/[a-f0-9-]{36}\.(pdf|png|jpg)$/.test(path))return reply(400)

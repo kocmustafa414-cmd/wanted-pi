@@ -1,12 +1,13 @@
 'use client';
 
 import {AccountSettings,ServiceGrid,JobIcon} from '../components/account-settings'
-import {Conversation,ChatContext,useInbox} from '../components/offer-chat'
+import {Conversation,ChatContext,useInbox,JobContact} from '../components/offer-chat'
 import {JobList, Quote, ProfileField, ProfileHeader} from '../components/professional'
 import {ProfessionFields, ServiceDetails} from '../components/service-profile';
 import {MenuPanel,type Panel} from '../components/menu-panel';
 import Listings, {LanguagePicker, usePreferences} from '../components/listings';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {ReportReview} from '../components/report-review'
 import {
   Search, Briefcase, Bell, User, ChevronRight, FileText, Star, Home,
   Building2, Crown, Menu, X, ShieldCheck, CheckCircle, Ban, Wallet, Upload, BadgeCheck
@@ -607,8 +608,9 @@ export default function AppPage() {
     if(mode==='buyer'||mode==='provider')openEntry(mode)
   },[])
   const generation=useRef(0)
-  const inbox=useInbox(role==='provider'||role==='buyer',en,
-    args=>providerRequest(JSON.stringify({op:'chat',mode:role,args})))
+  const inbox={...useInbox(role==='provider'||role==='buyer',en,
+    args=>providerRequest(JSON.stringify({op:'chat',mode:role,args}))),
+    buyer:role==='buyer',contact:(args:Record<string,unknown>)=>providerRequest(JSON.stringify({op:'contact',mode:role,args}))}
   function leaveService(){
     generation.current++
     pendingService.current=false
@@ -1676,6 +1678,7 @@ function ActiveJobsPanel({ t, jobs, reviews, escrows, updateEscrowStatus, comple
             <EscrowMiniPanel job={job} escrows={escrows || []} mode={mode} updateEscrowStatus={updateEscrowStatus} />
 
             <Conversation id={job.offerId}/>
+            {job.status==='started'&&<JobContact job={job.id}/>}
 
             {job.status !== 'completed' && (
               <button onClick={() => completeJob(job.id)} className="w-full mt-4 py-3 rounded-2xl bg-[#111] text-white font-black">
@@ -1861,7 +1864,7 @@ function ContactFields({en,profile,update}:{en:boolean;profile:Profile;update:(k
   const field='block w-full bg-white text-slate-900 font-normal text-base border border-slate-200 rounded-2xl mt-1 p-3 focus:outline-emerald-700'
   return <fieldset className="space-y-3 min-w-0 text-sm text-slate-900">
     <legend className="font-bold">{en?'Private contact details (optional)':'Özel iletişim bilgileri (isteğe bağlı)'}</legend>
-    <p className="text-xs text-slate-600">{en?'Only you can see these details. They are not shown on listings or offers.':'Bu bilgileri yalnızca sen görebilirsin. İlanlarda ve tekliflerde gösterilmez.'}</p>
+    <p className="text-xs text-slate-600">{en?'Private by default. After accepting an offer you may share selected details with that provider for that job.':'Varsayılan olarak gizlidir. Teklifi kabul ettikten sonra seçtiğin bilgileri yalnızca o işin hizmet vereniyle paylaşabilirsin.'}</p>
     <label className="block font-semibold">{en?'Email address':'E-posta adresi'}
       <input className={field} type="email" autoComplete="email" maxLength={254} placeholder="isim@example.com" value={profile.contactEmail??''} aria-invalid={issue==='email'} onChange={e=>update('contactEmail',e.target.value)}/>
     </label>
@@ -1977,6 +1980,7 @@ function AdminHome({ t, requests, offers, documents, reviews, setDocumentStatus,
   return (
     <div className="space-y-5">
       <h2 className="text-[28px] leading-tight font-black text-[#101828]">{t.adminPanel}</h2>
+      <ReportReview en={t.adminPanel!=='Kurucu Paneli'}/>
       <div className="grid grid-cols-2 gap-3">
         <AdminStat title="Demo Talep" value={requests.length} />
         <AdminStat title="Teklif" value={offers.length} />

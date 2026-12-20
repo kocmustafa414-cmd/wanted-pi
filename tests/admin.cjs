@@ -51,6 +51,8 @@ async function run(){
   const set=await call('POST',200,'',auth)
   for(const attr of ['HttpOnly','Secure','SameSite=Strict','Max-Age=600'])assert.ok(set.toLowerCase().includes(attr.toLowerCase()))
   const cookie=set.split(';')[0]
+  await call('PUT',401,'',{'x-review':'reports'})
+  await call('PUT',503,cookie,{'x-review':'reports'})
   await call('PUT',200,cookie)
   await call('PUT',401,cookie+'x')
   const decision={decision:'approved',file:'test-file'}

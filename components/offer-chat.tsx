@@ -1,10 +1,11 @@
 import {createContext,useContext,useEffect,useRef,useState} from 'react'
 import {MessagesSquare,ImagePlus,Send} from 'lucide-react'
+import {ContactAccess} from './contact-access'
 
 type Row={id:number;body:string;stamp:string;mine:boolean;image:boolean;modern:boolean}
 type Page={items:Row[];blocked:boolean;locked:boolean;reported:boolean}
 type Call=(args:Record<string,unknown>)=>Promise<unknown>
-type Inbox={en:boolean;call:Call;counts:Map<number,number>;refresh:()=>void}
+type Inbox={en:boolean;call:Call;counts:Map<number,number>;refresh:()=>void;contact?:Call;buyer?:boolean}
 export const ChatContext=createContext<Inbox|null>(null)
 
 // Strip EXIF and limit both decoded dimensions and encoded payload.
@@ -54,6 +55,11 @@ export function useInbox(active:boolean,en:boolean,call:Call){
   return ()=>{version.current++;clearInterval(timer);document.removeEventListener('visibilitychange',tick)}
  },[active])
  return {en,call,counts,refresh,error,total:Array.from(counts.values()).reduce((a,b)=>a+b,0)}
+}
+
+export function JobContact({job}:{job:number}){
+ const ctx=useContext(ChatContext)
+ return ctx?.contact?<ContactAccess key={job} job={job} en={ctx.en} buyer={!!ctx.buyer} call={ctx.contact}/>:null
 }
 
 export function Conversation({id}:{id:number}){
@@ -177,6 +183,7 @@ function Thread({id,call,en,refresh}:Inbox&{id:number}){
     </div>)}
    </div>
    {state.locked?<p>{t('Bu sohbet yalnızca okunabilir.','This chat is read-only.')}</p>:<>
+    <p className="my-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">{t('Kapora göndermeden önce karşı tarafı doğrula. Cüzdan kurtarma kelimelerini ve doğrulama kodlarını asla paylaşma.','Verify the other person before sending a deposit. Never share wallet recovery words or verification codes.')}</p>
     <textarea value={draft} disabled={busy} maxLength={2000} onChange={e=>{write(e.target.value);nonce.current=''}} placeholder={t('Mesaj yaz…','Write a message…')} className="w-full rounded-xl border bg-white p-3"/>
     {photo&&<div><img src={'data:image/jpeg;base64,'+photo} className="h-24 rounded-xl" alt={t('Önizleme','Preview')}/><button disabled={busy} onClick={()=>{nonce.current='';attach('')}}>{t('Kaldır','Remove')}</button></div>}
     <div className="flex flex-wrap items-center justify-between gap-2">
