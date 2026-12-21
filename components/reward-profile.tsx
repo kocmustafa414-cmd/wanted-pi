@@ -2,11 +2,18 @@
 import {useState,useRef,useEffect} from 'react'
 import {allowed} from '../lib/reward-trial'
 type Snapshot={name:string|null,balance:number,favorites:number,activity:{kind:string,at:string}[],tasks:{key:string,claimed:string|null,completed:string,points:number}[]}
-export function RewardProfile({en,login}:{en:boolean,login:()=>Promise<string>}){
- const [active,show]=useState(false),[tab,open]=useState(''),[data,set]=useState<Snapshot|null>(null)
+export function RewardProfile({en,login,startTasks,edit}:{en:boolean,login:()=>Promise<string>,startTasks:boolean,edit:(role:'buyer'|'provider')=>void}){
+ const [active,show]=useState(false),[tab,open]=useState(startTasks?'tasks':''),[data,set]=useState<Snapshot|null>(null)
+ const heading=useRef<HTMLButtonElement>(null)
+ useEffect(()=>{
+  if(active&&startTasks){
+   heading.current?.focus({preventScroll:true})
+   heading.current?.scrollIntoView({block:'start'})
+  }
+ },[active,startTasks])
  const [busy,wait]=useState(false),[error,fail]=useState(false),[limit,more]=useState(10)
  const token=useRef(''),lock=useRef(false)
- useEffect(()=>show(allowed(window.location.origin)||window.location.origin==='https://demo-kzmgjeicpq2911kvotwl.vusercontent.net'),[])
+ useEffect(()=>show(allowed(window.location.origin)),[])
  if(!active)return null
  const t=(a:string,b:string)=>en?b:a
  const labels:Record<string,string>={buyer:t('Hizmet alan profili','Service requester profile'),provider:t('Hizmet veren profili','Service provider profile'),'satilik-arsa':t('Satılık Arsa','Land for sale'),'satilik-daire':t('Satılık Daire','Apartment for sale'),'kiralik-daire':t('Kiralık Daire','Rental apartment'),'arac-alim-satim':t('Araç Alım Satım','Vehicles'),'teknoloji-elektronik':t('Teknoloji ve Elektronik','Electronics')}
@@ -29,7 +36,7 @@ export function RewardProfile({en,login}:{en:boolean,login:()=>Promise<string>})
   finally{clearTimeout(timer);wait(false);lock.current=false}
  }
  return <>{['profile','tasks'].map(key=><div key={key}>
-  <button type="button" className="flex w-full items-center gap-3 px-2 py-2 text-left text-slate-900" aria-expanded={tab===key} onClick={()=>open(tab===key?'':key)}>
+  <button ref={key==='tasks'?heading:undefined} type="button" className="flex w-full items-center gap-3 px-2 py-2 text-left text-slate-900" aria-expanded={tab===key} onClick={()=>open(tab===key?'':key)}>
    <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-50 font-black text-emerald-800">{key==='profile'?'👤':'W'}</span>
    <span className="flex-1"><strong className="block text-sm">{key==='profile'?t('Profilim','My profile'):t('WANTED ödülleri','WANTED rewards')}</strong>
    <small className="block text-slate-600">{key==='profile'?t('Puanlarım ve hareketlerim','Points and activity'):t('Görevler ve Claim','Tasks and claims')}</small></span>{tab===key?'⌃':'›'}
@@ -38,6 +45,11 @@ export function RewardProfile({en,login}:{en:boolean,login:()=>Promise<string>})
    <small>{t('Testnet puanı. Gerçek token veya Mainnet aktarım garantisi yoktur.','Testnet points only. No token or guaranteed Mainnet transfer.')}</small>
    {error&&<p role="alert">{t('Puanlar doğrulanamadı. Yeniden giriş yap.','Could not verify points. Sign in again.')}</p>}
    <button type="button" className={btn} disabled={busy} onClick={()=>load()}>{busy?'…':data?t('Yenile','Refresh'):t('Pi ile giriş yap','Sign in with Pi')}</button>
+   {key==='tasks'&&!data&&<>
+    <small>{t('Puanlarını görmek ve Claim için Pi ile giriş yap. Profilini oluşturmak veya düzenlemek için rolünü seç.','Sign in to view points and claim. Choose a role to create or edit your profile.')}</small>
+    {(['buyer','provider'] as const).map(id=><button key={id} type="button" disabled={busy} className="rounded-xl bg-white p-3 text-left font-bold text-emerald-800" onClick={()=>edit(id)}>{labels[id]} +{id==='buyer'?5:10} →</button>)}
+    <small>{t('Beş ilan kategorisinin her birinde ilk ilan +3 puan.','First listing in each of five categories earns 3 points.')}</small>
+   </>}
    {data&&<>
     <div aria-live="polite" className="rounded-xl bg-[#10362f] p-4 text-white break-words">{data.name}
      <strong className="block text-xl">{data.balance} WANTED</strong>{t('Alınabilir','Ready to claim')} +{data.tasks.reduce((n,x)=>n+(x.claimed?0:x.points),0)}
@@ -47,7 +59,7 @@ export function RewardProfile({en,login}:{en:boolean,login:()=>Promise<string>})
      {Object.entries(labels).map(([id,label])=>{
       const task=data.tasks.find(x=>x.key===id)
       return <div className="flex items-center justify-between gap-2 border-b border-emerald-100 pb-2" key={id}><span>{label} +{task?.points??(id==='buyer'?5:id==='provider'?10:3)}</span>
-       {task?.claimed?<small>{t('Alındı ✓','Claimed ✓')}</small>:task?<button type="button" className={btn} aria-label={'Claim '+label} disabled={busy} onClick={()=>load(id)}>Claim</button>:<small>{t('Bekliyor','Pending')}</small>}</div>
+       {task?.claimed?<small>{t('Alındı ✓','Claimed ✓')}</small>:task?<button type="button" className={btn} aria-label={'Claim '+label} disabled={busy} onClick={()=>load(id)}>Claim</button>:id==='buyer'||id==='provider'?<button type="button" disabled={busy} className={btn} onClick={()=>edit(id)}>{t('Profil oluştur','Set up profile')}</button>:<a className="font-bold text-emerald-800" href={'/ilanlar/'+id}>{t('İlanlara git','Listings')} →</a>}</div>
      })}
     </>:<>
      <button type="button" className={btn} onClick={()=>open('tasks')}>{t('Ödülleri gör','View rewards')}</button>

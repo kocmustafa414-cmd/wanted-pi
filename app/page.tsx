@@ -1,5 +1,6 @@
 'use client';
 import {RewardProfile} from '../components/reward-profile'
+import {RewardBanner} from '../components/reward-banner'
 
 import {AccountSettings,ServiceGrid,JobIcon} from '../components/account-settings'
 import {Conversation,ChatContext,useInbox,JobContact} from '../components/offer-chat'
@@ -402,6 +403,8 @@ export default function AppPage() {
   const [offerDetail, setOfferDetail] = useState<OfferItem | null>(null);
   const {prefs:{lang:bookLang}}=usePreferences()
   const [landingMenuOpen, setLandingMenuOpen] = useState(false);
+  const rewardIntent=useRef(false)
+  const profileIntent=useRef(false)
   const en=bookLang==='en'
   const [panel,setPanel]=useState<Panel|null>(null)
   function openPanel(kind:Panel){setLandingMenuOpen(false);setPanel(kind)}
@@ -596,7 +599,8 @@ export default function AppPage() {
   const [phase,setPhase]=useState<'idle'|'login'|'server'|'failed'|'offline'>('idle')
   const [searchEntry,setSearchEntry]=useState('')
   const [entryJob,setEntryJob]=useState<Service|null>(null)
-  function openEntry(mode:'buyer'|'provider'){
+  function openEntry(mode:'buyer'|'provider',fromRewards=false){
+    profileIntent.current=fromRewards
     setLandingMenuOpen(false)
     setEntry(mode)
     setEntryJob(null)
@@ -673,7 +677,8 @@ export default function AppPage() {
         const saved=state.profile?.[0]
         const ready=saved?.fullName?.trim()&&(mode==='buyer'?saved.location?.trim():saved.company?.trim()&&saved.profession?.trim())
         setEntry(null);setRole(mode)
-        setPage(entryJob&&!ready?'profile':mode==='buyer'?'neoHome':'providerHome')
+        setPage(profileIntent.current||(entryJob&&!ready)?'profile':mode==='buyer'?'neoHome':'providerHome')
+        profileIntent.current=false
         setEntryJob(null)
         window.scrollTo(0,0)
       }
@@ -734,7 +739,7 @@ export default function AppPage() {
   async function saveProfile(){
     if(contactIssue(profile)){showToast(en?'Check your contact details.':'İletişim bilgilerini kontrol et.');return}
     if(!profile.fullName.trim()){showToast(t.completeProfile);return}
-    if(await syncService('profile',profile))showToast('Profil kaydedildi')
+    if(await syncService('profile',profile))showToast(en?'Saved. See WANTED rewards in the home menu.':'Profil kaydedildi. Ana menüden WANTED ödüllerine bakabilirsin.')
   }
 
   async function submitDocument(file: File, documentType: string, serviceTitle?: string) {
@@ -924,7 +929,7 @@ export default function AppPage() {
             <div className="relative whitespace-nowrap rounded-full border border-white bg-white/90 px-[clamp(5px,2.5vw,16px)] py-2 text-[clamp(9px,3vw,12px)] font-black text-[#12864F] shadow-sm">Pi + Web3 hizmet pazarı</div>
             <LanguagePicker onOpen={()=>setLandingMenuOpen(false)}/>
             <button type="button" ref={landingToggle} aria-label={landingMenuOpen?'Menüyü kapat':'Menü'} aria-expanded={landingMenuOpen} aria-controls="landing-menu"
-              onClick={()=>setLandingMenuOpen(v=>!v)}
+              onClick={()=>{rewardIntent.current=false;setLandingMenuOpen(v=>!v)}}
               className="relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-white bg-white text-[#12864F] shadow-sm active:scale-95">
               {landingMenuOpen?<X size={22}/>:<Menu size={23}/>}
             </button>
@@ -936,7 +941,7 @@ export default function AppPage() {
                   <LandingMenuAction title={en?'Admin sign-in':'Yönetici girişi'} desc={adminBusy?'…':en?'Sign in with Pi':'Pi hesabı ile giriş'} emoji="🔒" onClick={()=>{setLandingMenuOpen(false);void loginAdmin()}} />
                   <LandingMenuAction title={en?'Passwords':'Şifreler'} desc={en?'Pi sign-in and security':'Pi ile giriş ve hesap güvenliği'} emoji="🔐" onClick={()=>openPanel('security')} />
                   <LandingMenuAction title={en?'Payments':'Ödemeler'} desc={en?'Latest status and Testnet limits':'Son durum ve Testnet sınırları'} emoji="💳" onClick={()=>openPanel('pay')} />
-                  <RewardProfile en={en} login={async()=>{
+                  <RewardProfile en={en} startTasks={rewardIntent.current} edit={mode=>openEntry(mode,true)} login={async()=>{
                     await ensurePiSdkReady()
                     const session=await window.Pi!.authenticate(['username'],()=>{})
                     return session.accessToken
@@ -961,6 +966,11 @@ export default function AppPage() {
           <LandingWantedCenter />
 
           <div className="grid gap-3">
+            <RewardBanner en={en} onClick={()=>{
+              rewardIntent.current=true
+              window.scrollTo(0,0)
+              setLandingMenuOpen(true)
+            }}/>
             <LandingRoleButton
               title="Hizmet Al"
               desc="Usta, uzman veya çalışan bul. Talep oluştur, teklifleri karşılaştır."
