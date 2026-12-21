@@ -16,7 +16,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  const open=async name=>{await menu.click();await nav.getByText(name,{exact:true}).click();await modal.waitFor()}
  const close=async()=>{await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'})}
  await menu.click();await nav.waitFor()
- assert.equal(await nav.locator('button').count(),13)
+ assert.equal(await nav.locator('button').count(),15)
+ for(const name of ['Profilim','WANTED ödülleri']){
+  await nav.getByText(name,{exact:true}).click()
+  await nav.getByText('Pi ile giriş yap',{exact:true}).waitFor()
+  await nav.getByText(name,{exact:true}).click()
+ }
  assert.equal(await nav.locator('#test-payment').count(),0)
  await nav.evaluate(e=>e.scrollTop=e.scrollHeight);await page.waitForTimeout(500)
  await page.screenshot({path:'../wanted-compact-tr.png'})

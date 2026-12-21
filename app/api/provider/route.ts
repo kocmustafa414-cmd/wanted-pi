@@ -69,6 +69,15 @@ export async function POST(req:Request){
   if(json){
    const {op,mode,args}=await req.json()
    if(typeof op!=='string'||!['buyer','provider'].includes(mode))return reply(400)
+   if(op==='rewards'){
+    const claim=args?.claim??null
+    if(size>512||claim!==null&&(typeof claim!=='string'||!['buyer','provider','satilik-arsa','satilik-daire','kiralik-daire','arac-alim-satim','teknoloji-elektronik'].includes(claim)))return reply(400)
+    const r=await fetch(base+'/rest/v1/rpc/wanted_rewards_v1',{...opts,method:'POST',
+     headers:{apikey:key,'Content-Type':'application/json'},signal:AbortSignal.timeout(10000),
+     body:JSON.stringify({who:owner_uid,market_id:hash('wanted-market-v1:'+uid),claim_task:claim})})
+    if(!r.ok)return reply(r.status===403?403:503)
+    return reply(200,await r.json())
+   }
    if(op==='contact'){
     if(size>2048||!Number.isSafeInteger(args?.job)||args.job<1)return reply(400)
     const rpc=async(act:string,values:object={})=>{
@@ -164,7 +173,7 @@ export async function POST(req:Request){
    if(size>48000)return reply(413)
    const safe=clean(op,args)
    if(!safe)return reply(400)
-   const rpc=await fetch(base+'/rest/v1/rpc/'+(op==='profile'?'wanted_profile_v2':'wanted_service_v1'),{...opts,method:'POST',headers:{apikey:key,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),
+   const rpc=await fetch(base+'/rest/v1/rpc/'+(op==='profile'?'wanted_reward_profile':'wanted_service_v1'),{...opts,method:'POST',headers:{apikey:key,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),
     body:JSON.stringify({who:owner_uid,op,mode,args:safe})})
    if(!rpc.ok)return reply([400,404,409].includes(rpc.status)?409:503)
    const state=await rpc.json()

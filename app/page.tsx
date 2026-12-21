@@ -1,4 +1,5 @@
 'use client';
+import {RewardProfile} from '../components/reward-profile'
 
 import {AccountSettings,ServiceGrid,JobIcon} from '../components/account-settings'
 import {Conversation,ChatContext,useInbox,JobContact} from '../components/offer-chat'
@@ -935,6 +936,11 @@ export default function AppPage() {
                   <LandingMenuAction title={en?'Admin sign-in':'Yönetici girişi'} desc={adminBusy?'…':en?'Sign in with Pi':'Pi hesabı ile giriş'} emoji="🔒" onClick={()=>{setLandingMenuOpen(false);void loginAdmin()}} />
                   <LandingMenuAction title={en?'Passwords':'Şifreler'} desc={en?'Pi sign-in and security':'Pi ile giriş ve hesap güvenliği'} emoji="🔐" onClick={()=>openPanel('security')} />
                   <LandingMenuAction title={en?'Payments':'Ödemeler'} desc={en?'Latest status and Testnet limits':'Son durum ve Testnet sınırları'} emoji="💳" onClick={()=>openPanel('pay')} />
+                  <RewardProfile en={en} login={async()=>{
+                    await ensurePiSdkReady()
+                    const session=await window.Pi!.authenticate(['username'],()=>{})
+                    return session.accessToken
+                  }} />
                   <LandingMenuAction title={en?'Invite a friend':'Arkadaşına tavsiye et'} desc={en?'Prepare an invitation':'Davet mesajı hazırla'} emoji="🔗" onClick={()=>openPanel('invite')} />
                   <LandingMenuAction title={en?'Rate the app':'Uygulamayı değerlendir'} desc={en?'Share private feedback':'Ekibe geri bildirim ver'} emoji="⭐" onClick={()=>openPanel('rate')} />
                   <div className="h-px bg-[#d9e8e0] my-1" />
