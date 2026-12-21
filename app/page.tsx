@@ -1,16 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import MainnetLogin from './mainnet-login'
 import {
   Search, Briefcase, Bell, User, ChevronRight, FileText, Star, Home,
   Building2, Crown, X, ShieldCheck, CheckCircle, Ban, Wallet, Upload, BadgeCheck
 } from 'lucide-react';
 
-declare global {
-  interface Window {
-    Pi?: any;
-  }
-}
 
 type Role = 'buyer' | 'provider' | 'admin' | null;
 type Page = 'neoHome' | 'jobs' | 'offers' | 'notifications' | 'profile' | 'settings' | 'providerSettings' | 'serviceAdd' | 'providerHome' | 'adminHome';
@@ -146,27 +142,8 @@ type Profile = {
 };
 
 
-const SUPABASE_URL = 'https://rmaczonfwjmxiggpnueb.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_TadYbajo6iPKMfpsNkWN0g_m35JaScB';
-const STORAGE_KEY = 'wanted-varan21-documents-market';
-const PERMANENT_STORAGE_KEY = 'wanted-permanent-user-state';
-const STORAGE_FALLBACK_KEYS = [
-  'wanted-permanent-user-state',
-  'wanted-varan21-documents-market',
-  'wanted-varan22-reviews-market',
-  'wanted-varan20-live-market',
-  'wanted-varan19-supabase-cloud',
-  'wanted-varan16-demo-market',
-];
-const ADMIN_PASS = 'sanane61';
-// Pi authentication gate removed: app opens directly; payments/auth can be added later.
-const PI_DOMAIN_VALIDATION_KEY = '5d6aae9c8501a69ffca438a3612d8ee8b1fb3947ebfe2f5f301a376a13f1331c8434bb7755fe10a8564f0e71dcbc93972afd0fa6717d8050e0e8f8143436a87c';
-const OFFER_FEE_PI = 0.314;
-const DEMO_PI_TL = 35;
-const OFFER_FEE_TL = Number((OFFER_FEE_PI * DEMO_PI_TL).toFixed(2));
+const WANTED_APP_URL = typeof window==='undefined' ? '' : window.location.origin;
 
-
-const WANTED_APP_URL = 'https://wanted-pi-chi.vercel.app';
 const WANTED_SHARE_TEXT = `🚀 Wanted.pi aktif!
 
 Pi Browser ile aç:
@@ -230,7 +207,7 @@ const t = {
   profile: 'Profil',
   myServices: 'Hizmetlerim',
   createRequest: 'Talep Oluştur',
-  createOffer: `Teklif Ver • ${OFFER_FEE_PI} Pi (~₺${OFFER_FEE_TL})`,
+  createOffer: 'Teklif Ver',
   incomingOffers: 'Gelen Teklifler',
   myOffers: 'Gönderdiğim Teklifler',
   selectOffer: 'Teklifi Seç',
@@ -478,22 +455,7 @@ function makeDemoRequests(): RequestItem[] {
   return out;
 }
 
-async function supabaseInsert(table: string, payload: any) {
-  try {
-    await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
-      },
-      body: JSON.stringify(payload),
-    });
-  } catch (error) {
-    console.log('Supabase fallback:', error);
-  }
-}
+async function supabaseInsert(..._args: unknown[]):Promise<never>{throw new Error('Offline preparation')}
 
 function getReviewStats(reviews: ReviewItem[], providerKey = 'provider-demo') {
   const providerReviews = reviews.filter((r) => r.providerKey === providerKey);
@@ -527,32 +489,23 @@ function buildSafeSnapshot(state: any) {
   };
 }
 
-async function supabaseUploadDocument(file: File, userKey: string) {
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-');
-  const path = `${userKey}/${Date.now()}-${safeName}`;
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/wanted-documents/${path}`, {
-    method: 'POST',
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-      'Content-Type': file.type || 'application/octet-stream',
-      'x-upsert': 'true',
-    },
-    body: file,
-  });
+async function supabaseUploadDocument(..._args: unknown[]):Promise<{fileName:string;fileUrl:string}>{throw new Error('Offline preparation')}
 
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || 'Belge yüklenemedi');
-  }
-
-  return {
-    fileName: file.name,
-    fileUrl: `${SUPABASE_URL}/storage/v1/object/public/wanted-documents/${path}`,
-  };
+export default function AppPage(){
+  return <main className="mx-auto max-w-md p-5 text-slate-950">
+    <LandingWantedCenter/>
+    <section className="mt-6 rounded-3xl bg-emerald-50 p-5 text-center">
+      <h1 className="text-xl font-bold">Mainnet hazırlık sürümü</h1>
+      <MainnetLogin services={Array.from(new Set(allServices.map(s=>s.title)))}/>
+      <p className="mt-3">Gerçek Pi ödemeleri kapalı.</p>
+      <p lang="en">Payments are disabled.</p>
+      <nav className="mt-4 flex justify-center gap-4 underline"><a href="/privacy">Gizlilik</a><a href="/terms">Koşullar</a></nav>
+    </section>
+  </main>
 }
 
-export default function AppPage() {
+// Reference view only. Never mount before server-backed workflows replace local state.
+function ArchivedServiceView() {
   const [hydrated, setHydrated] = useState(false);
   const [role, setRole] = useState<Role>(null);
   const [page, setPage] = useState<Page>('neoHome');
@@ -580,50 +533,7 @@ export default function AppPage() {
   const providerReady = Boolean(profile.fullName && profile.phone && profile.company && profile.profession);
   const providerVerified = documents.some((d) => d.userKey === 'provider-demo' && d.status === 'approved');
   const providerRating = useMemo(() => getReviewStats(reviews, 'provider-demo'), [reviews]);
-
-useEffect(() => {
-    try {
-      let parsedData: any = null;
-
-      for (const key of STORAGE_FALLBACK_KEYS) {
-        const saved = localStorage.getItem(key);
-        if (saved) {
-          parsedData = JSON.parse(saved);
-          break;
-        }
-      }
-
-      if (parsedData) {
-        const data = parsedData;
-        if (data.role) setRole(data.role);
-        if (data.page) setPage(data.page);
-        const safe = buildSafeSnapshot(data);
-        if (safe.profile) setProfile(safe.profile);
-        if (Array.isArray(safe.requests) && safe.requests.length) setRequests(safe.requests);
-        if (Array.isArray(safe.offers)) setOffers(safe.offers);
-        if (Array.isArray(safe.jobs)) setJobs(safe.jobs);
-        if (Array.isArray(safe.messages)) setMessages(safe.messages);
-        if (Array.isArray(safe.documents)) setDocuments(safe.documents);
-        if (Array.isArray(safe.reviews)) setReviews(safe.reviews);
-        if (Array.isArray(safe.escrows)) setEscrows(safe.escrows);
-
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
-        localStorage.setItem(PERMANENT_STORAGE_KEY, JSON.stringify(safe));
-      }
-    } catch {}
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    const previousRaw = localStorage.getItem(PERMANENT_STORAGE_KEY) || localStorage.getItem(STORAGE_KEY);
-    let previous: any = {};
-    try { previous = previousRaw ? JSON.parse(previousRaw) : {}; } catch {}
-    const safeProfile = isProfileFilled(profile) ? profile : mergeProfileSafe(defaultProfile, previous.profile || {});
-    const snapshot = { role, page, profile: safeProfile, requests, offers, jobs, messages, documents, reviews, escrows };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-    localStorage.setItem(PERMANENT_STORAGE_KEY, JSON.stringify(snapshot));
-  }, [hydrated, role, page, profile, requests, offers, jobs, messages, documents, reviews, escrows]);
+  useEffect(()=>setHydrated(true),[])
 
   const filteredServices = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -670,108 +580,7 @@ useEffect(() => {
     });
   }
 
-  async function ensurePiSdkReady(forceInit = false) {
-    setPiPaymentStatus('Pi SDK yükleniyor...');
-    await loadPiSdkOnce();
-
-    for (let i = 0; i < 40; i += 1) {
-      if (window.Pi?.init) break;
-      await wait(200);
-    }
-
-    if (!window.Pi?.init) {
-      throw new Error('Pi SDK bulunamadı. Lütfen Pi Browser içinde tekrar dene.');
-    }
-
-    const alreadyInitialized = Boolean((window as any).__wantedPiInitialized);
-    if (!alreadyInitialized || forceInit) {
-      setPiPaymentStatus('Pi SDK başlatılıyor...');
-      await Promise.resolve(window.Pi.init({ version: '2.0', sandbox: true }));
-      (window as any).__wantedPiInitialized = true;
-      await wait(1200);
-    }
-
-    if (!window.Pi?.authenticate || !window.Pi?.createPayment) {
-      throw new Error('Pi SDK hazır değil. Sayfayı yenileyip Pi Browser içinde tekrar dene.');
-    }
-  }
-
-  async function postPiServer(path: string, body: any) {
-    const baseUrl = 'https://wanted-pi-chi.vercel.app';
-    const url = path.startsWith('/api/pi/') ? `${baseUrl}${path}` : path;
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.error || data?.detail?.error || 'Pi sunucu işlemi başarısız');
-    return data;
-  }
-
-  async function startPiTestPayment() {
-    try {
-      await ensurePiSdkReady(true);
-
-      const onIncompletePaymentFound = function(payment: any) {
-        console.log('Incomplete Pi payment:', payment);
-      };
-
-      setPiPaymentStatus('Pi izin ekranı bekleniyor...');
-      try {
-        await window.Pi.authenticate(['payments'], onIncompletePaymentFound);
-      } catch (authError: any) {
-        const message = authError?.message || String(authError || '');
-        if (message.toLowerCase().includes('not initialized') || message.toLowerCase().includes('init')) {
-          (window as any).__wantedPiInitialized = false;
-          await ensurePiSdkReady(true);
-          await window.Pi.authenticate(['payments'], onIncompletePaymentFound);
-        } else {
-          throw authError;
-        }
-      }
-
-      await wait(500);
-      await ensurePiSdkReady(false);
-
-      setPiPaymentStatus('Pi test ödeme ekranı açılıyor...');
-      window.Pi.createPayment(
-        {
-          amount: 0.001,
-          memo: 'Wanted.pi checklist test payment',
-          metadata: { app: 'wanted.pi', type: 'mainnet-checklist-test', version: '27.7' },
-        },
-        {
-          onReadyForServerApproval: async function(paymentId: string) {
-            setPiPaymentStatus('Ödeme sunucuda onaylanıyor...');
-            await postPiServer('/api/pi/approve', { paymentId });
-          },
-          onReadyForServerCompletion: async function(paymentId: string, txid: string) {
-            setPiPaymentStatus('Ödeme tamamlanıyor...');
-            await postPiServer('/api/pi/complete', { paymentId, txid });
-            setPiPaymentStatus('Pi test ödeme tamamlandı ✅');
-            showToast('Pi test ödeme tamamlandı');
-          },
-          onCancel: function(paymentId: string) {
-            setPiPaymentStatus('Ödeme iptal edildi');
-            console.log('Pi payment cancelled:', paymentId);
-          },
-          onError: function(error: any, payment?: any) {
-            console.error('Pi payment error:', error, payment);
-            const message = error?.message || error?.error || 'Bilinmeyen hata';
-            setPiPaymentStatus('Pi ödeme hatası: ' + message);
-            showToast('Pi ödeme hatası: ' + message);
-          },
-        }
-      );
-    } catch (error: any) {
-      console.error('Pi test payment failed:', error);
-      const message = error?.message || 'Pi test ödeme başlatılamadı';
-      setPiPaymentStatus(message);
-      showToast(message);
-    }
-  }
+  async function startPiTestPayment(){setPiPaymentStatus('Ödemeler kapalı.')}
 
   function updateProfile(key: keyof Profile, value: any) {
     setProfile((prev) => ({ ...prev, [key]: value }));
@@ -843,7 +652,7 @@ useEffect(() => {
       price: form.price,
       message: form.message,
       status: 'pending',
-      feePaid: `${OFFER_FEE_PI} Pi (~₺${OFFER_FEE_TL})`,
+      feePaid: '',
     };
 
     setOffers((prev) => [newOffer, ...prev]);
@@ -1136,7 +945,7 @@ useEffect(() => {
   if (!role) {
     return (
       <div className="min-h-screen bg-[radial-gradient(circle_at_top,#EAF8F0_0,#F8FAFC_42%,#EEF2F6_100%)] text-[#141414] px-4 py-4 overflow-hidden">
-        <PiDomainValidationHidden />
+
         <div className="max-w-md mx-auto min-h-[calc(100vh-32px)] flex flex-col relative">
           <div className="flex items-center justify-between mb-2">
             <button
@@ -1213,12 +1022,7 @@ useEffect(() => {
               <Input label={t.password} value={adminPass} onChange={setAdminPass} />
               <button
                 onClick={() => {
-                  if (adminPass === ADMIN_PASS) {
-                    setRole('admin');
-                    setPage('adminHome');
-                    setAdminPassOpen(false);
-                    setAdminPass('');
-                  } else showToast(t.wrongPass);
+                  showToast('Yönetici girişi kapalı.');
                 }}
                 className="w-full mt-3 py-4 rounded-2xl bg-[#111] text-white font-black"
               >
@@ -1309,8 +1113,6 @@ useEffect(() => {
     </Shell>
   );
 }
-
-
 
 function LandingWantedCenter() {
   return (
@@ -1464,22 +1266,12 @@ function PiTestPaymentCard({ onClick, status }: any) {
   );
 }
 
-function PiDomainValidationHidden() {
-  return (
-    <div
-      id="pi-domain-validation"
-      data-validation-key={PI_DOMAIN_VALIDATION_KEY}
-      style={{ display: 'none' }}
-    >
-      {PI_DOMAIN_VALIDATION_KEY}
-    </div>
-  );
-}
+
 
 function Shell({ children, t, role, setRole, setPage }: any) {
   return (
     <div className="h-screen bg-[radial-gradient(circle_at_top_left,#EAF8F0_0,#F7F8FA_34%,#F3F5F7_100%)] text-[#101828] overflow-hidden">
-      <PiDomainValidationHidden />
+
       <div className="max-w-md mx-auto h-full flex flex-col relative bg-[#F8FAFC]/95 shadow-[0_24px_80px_rgba(15,23,42,0.10)] border-x border-white/70">
         <header className="px-5 pt-5 pb-3 bg-white/75 backdrop-blur-xl border-b border-white/80 sticky top-0 z-20">
           <div className="flex items-center justify-between">
@@ -2042,8 +1834,6 @@ function ActiveJobsPanel({ t, jobs, messages, reviews, escrows, updateEscrowStat
     </div>
   );
 }
-
-
 
 function escrowLabel(status: EscrowStatus) {
   const map: Record<EscrowStatus, string> = {

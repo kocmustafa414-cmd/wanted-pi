@@ -1,0 +1,64 @@
+import {createHmac} from 'node:crypto'
+
+// Confirmed in Pi Developer Portal and Supabase SQL Editor. Keep disabled until Pi app identity is confirmed.
+export type Binding = {origin:string;project:string;appId:string}
+export const mainnetTarget = Object.freeze({
+  origin: 'https://wanted-mainnet.vercel.app',
+  project: 'jylyhxdhgcgfbqzfbvyh'
+})
+function bindMainnet(confirmedAppId:string|null):Binding|null {
+  return confirmedAppId ? {...mainnetTarget,appId:confirmedAppId} : null
+}
+// This namespace is the verified PiNet hostname, not an OAuth secret.
+export const verifiedBinding = bindMainnet(process.env.VERCEL_ENV==='production'
+  && process.env.WANTED_MAINNET_APP_ID==='wantedpi9750.pinet.com'
+  ? 'wantedpi9750.pinet.com' : null)
+
+export function profileReady(origin:string,b:Binding|null,env:NodeJS.ProcessEnv){
+ return !!b && origin===b.origin && /^https:\/\/[a-z0-9.-]+$/.test(origin) &&
+  /^[a-z0-9]{20}$/.test(b.project) && !!b.appId && env.WANTED_MAINNET_APP_ID===b.appId &&
+  !!env.WANTED_MAINNET_SERVER_KEY?.startsWith('sb_secret_') && /^[a-f0-9]{64}$/i.test(env.WANTED_MAINNET_ID_KEY||'')
+}
+
+export async function profileRequest(req:Request, binding:Binding|null, env:NodeJS.ProcessEnv, send:typeof fetch,market=false){
+ const reply=(status:number,data:object={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store'}})
+ if(!binding||!/^https:\/\/[a-z0-9.-]+$/.test(binding.origin)||!/^[a-z0-9]{20}$/.test(binding.project)||
+    !binding.appId||env.WANTED_MAINNET_APP_ID!==binding.appId)return reply(503)
+ const key=env.WANTED_MAINNET_SERVER_KEY
+ const salt=env.WANTED_MAINNET_ID_KEY
+ if(!key?.startsWith('sb_secret_')||!salt||!/^[a-f0-9]{64}$/i.test(salt))return reply(503)
+ if(req.headers.get('origin')!==binding.origin||new URL(req.url).origin!==binding.origin||
+    req.headers.get('content-type')!=='application/json')return reply(403)
+ const authorization=req.headers.get('authorization')||''
+ if(!/^Bearer [^\s,]{1,4096}$/.test(authorization))return reply(401)
+ if(req.method!=='POST')return reply(405)
+ const size=Number(req.headers.get('content-length'))
+ if(!Number.isInteger(size)||size<1||size>(market?20000:1024))return reply(413)
+ const body=await req.json().catch(()=>null)
+ if(market){
+  if(!body||typeof body.action!=='string'||!['browse','request','offer','accept','publish','close','contact','chat'].includes(body.action))return reply(400)
+  if(['offer','accept','contact','close','chat'].includes(body.action)&&!(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.id)))return reply(400)
+  if(['offer','publish'].includes(body.action)&&(typeof body.price!=='string'||!/^\d{1,8}(\.\d{1,7})?$/.test(body.price)||Number(body.price)<=0))return reply(400)
+  if(body.action==='chat'&&body.content!=null&&(typeof body.content!=='string'||!body.content.trim()||body.content.length>2000))return reply(400)
+ }else if(!body||!['view','save'].includes(body.action)||Object.keys(body).some(k=>!['action','name','profession'].includes(k)))return reply(400)
+ const edit=body.action==='save'
+ if(edit&&(![body.name,body.profession].every(v=>typeof v==='string'&&!/[\u0000-\u001f]/.test(v))||
+    !body.name.trim()||body.name.length>60||body.profession.length>80))return reply(400)
+ const opts={cache:'no-store',redirect:'error'} as const
+ try{
+  const me=await send('https://api.minepi.com/v2/me',{...opts,headers:{Authorization:authorization},signal:AbortSignal.timeout(7000)})
+  if(!me.ok)return reply(me.status===401||me.status===403?401:503)
+  const {uid}=await me.json()
+  if(typeof uid!=='string'||!uid.trim()||uid.length>128)return reply(401)
+  const subject=createHmac('sha256',Buffer.from(salt,'hex')).update(JSON.stringify(['wanted-mainnet',binding.appId,uid])).digest('hex')
+  const chat=market&&body.action==='chat'
+  const rpc=chat?'chat':market?'market':'profile'
+  const r=await send('https://'+binding.project+'.supabase.co/rest/v1/rpc/wanted_mainnet_'+rpc,{
+   ...opts,method:'POST',signal:AbortSignal.timeout(7000),headers:{apikey:key,'Content-Type':'application/json'},
+   body:JSON.stringify(chat?{subject,conversation:body.id,content:body.content??null}:market?{subject,payload:body}:{subject,profile_name:edit?body.name.trim():null,job_title:edit?body.profession.trim():null})
+  })
+  if(!r.ok)return reply([400,403,409].includes(r.status)?r.status:503)
+  const result=await r.json()
+  return reply(200,market?result:{name:result.name,profession:result.profession})
+ }catch{return reply(503)}
+}
