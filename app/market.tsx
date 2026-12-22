@@ -4,7 +4,7 @@ import Conversation,{Message} from './conversation'
 import {serviceNames} from './services-en'
 import {Regions,regionName,everywhere,type Region} from './regions'
 import {useState} from 'react'
-import {Search, Briefcase, Map, Building2, Home, Car, Laptop, LayoutGrid, MessagesSquare} from 'lucide-react'
+import {ChevronRight,Search, Briefcase, Map, Building2, Home, Car, Laptop, LayoutGrid, MessagesSquare} from 'lucide-react'
 
 const categoriesFor=(en:boolean)=>[
  ['buyer',en?'Request a service':'Hizmet Al',Search],['provider',en?'Offer services':'Hizmet Ver',Briefcase],
@@ -17,7 +17,7 @@ type Board={requests:Row[],offers:Row[],threads:Row[],listings:Row[]}
 const input='w-full p-3 border border-slate-300 rounded-xl bg-white text-slate-900'
 const button='rounded-xl bg-emerald-800 text-white px-4 py-3 font-semibold disabled:opacity-50'
 const card='rounded-2xl border border-slate-200 bg-white p-4 space-y-3 break-words'
-export default function Market({services,token,logout,en,page,open}:{page:string,open:(key:string)=>void,en:boolean,services:string[],token:string,logout:()=>void}){
+export default function Market({menu,locked,back,services,token,logout,en,page,open}:{menu:boolean,locked:boolean,back:()=>void,page:string,open:(key:string)=>void,en:boolean,services:string[],token:string,logout:()=>void}){
  const categories=categoriesFor(en)
  const hints=en?['Post a request and compare quotes','Find work and send quotes','Location, zoning and parcel details','Rooms, floor and area','Monthly rent and furnishings','Make, model and mileage','Phones, computers and accessories','Browse every category','Your conversations']:['Talep oluştur, teklifleri karşılaştır','İş bul, teklif ver','Konum, imar ve parsel bilgileri','Oda sayısı, kat ve metrekare','Aylık kira ve eşya durumu','Marka, model ve kilometre','Telefon, bilgisayar ve aksesuar','Tüm kategorilerde ara','Görüşmelerini aç']
  const colors=['#fff7ed','#ecfdf5','#f0fdf4','#eff6ff','#fff7ed','#f5f3ff','#ecfeff','#ecfdf5','#eff6ff']
@@ -37,6 +37,8 @@ export default function Market({services,token,logout,en,page,open}:{page:string
  const [service,choose]=useState('')
  function navigate(key:string){
   choose('')
+  select('');show([]);say('')
+  if(!key){open('');return}
   open(key);swapFilter(false);set(undefined);filter('');setArea(everywhere);apply(everywhere);setPlace({...everywhere,mode:'local'});run('browse',{},everywhere,key)
  }
  async function run(action:string,fields:Record<string,string>={},scope=applied,section=page,swap=swapOnly){
@@ -105,9 +107,25 @@ export default function Market({services,token,logout,en,page,open}:{page:string
  const requests=board?.requests.filter(r=>r.mine===buyer&&(buyer||(
    service?r.title.startsWith(service+' · '):matches(r.title)||matches(localTitle(r.title))
  )))||[]
- return <fieldset disabled={busy} className="mt-5 space-y-3 text-left min-w-0">
+ const shortcuts=[
+  ['',en?'Home':'Ana sayfa',Home,en?'Explore all categories':'Kategorileri keşfet','bg-teal-50 text-teal-800'],
+  ['buyer',categories[0][1],Search,hints[0],'bg-amber-50 text-amber-800'],
+  ['provider',categories[1][1],Briefcase,hints[1],'bg-emerald-50 text-emerald-800'],
+  ['all',categories[7][1],LayoutGrid,hints[7],'bg-indigo-50 text-indigo-700'],
+  ['threads',categories[8][1],MessagesSquare,hints[8],'bg-sky-50 text-sky-700']
+ ] as const
+ return <>
+ {menu&&<nav aria-label={en?'Shortcuts':'Kısayollar'} className="wanted-slide rounded-3xl bg-white p-3 shadow-sm">
+ {shortcuts.map(([key,title,Icon,hint,color])=><button type="button" key={key} disabled={busy||locked} onClick={()=>navigate(key)}
+ className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition-colors active:bg-emerald-50 disabled:opacity-50">
+ <span className={'rounded-2xl p-3 '+color}><Icon size={21}/></span>
+ <span className="flex-1"><strong className="block">{title}</strong><span className="text-sm text-slate-600">{hint}</span></span>
+ <ChevronRight size={18} className="text-emerald-800"/>
+ </button>)}
+ </nav>}
+ <div hidden={menu}><fieldset key={page} disabled={busy} className="wanted-slide mt-5 space-y-3 text-left min-w-0">
  {!page?categories.map(([key,label,Icon],i)=><button key={key} style={{backgroundImage:'linear-gradient(115deg,'+colors[i]+',white)'}} className="min-h-28 rounded-3xl border border-slate-200 shadow-sm w-full flex items-center gap-3 p-4 text-left" onClick={()=>{navigate(key)}}><span className="rounded-2xl bg-white p-3 shadow-sm"><Icon className="text-emerald-700"/></span><span><strong className="block text-lg font-bold">{label}</strong><span className="text-sm text-slate-600">{hints[i]}</span></span><span className="ml-auto">›</span></button>):<>
- <div className="flex justify-between"><button onClick={()=>{open('');select('');say('')}}>{(en?'← Menu':'← Menü')}</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>{(en?'Refresh':'Yenile')}</button></div>
+ <div className="flex justify-between"><button onClick={back}>{(en?'← Menu':'← Menü')}</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>{(en?'Refresh':'Yenile')}</button></div>
  <h2 className="text-xl font-bold">{categories.find(c=>c[0]===page)?.[1]}</h2>
  {categories.slice(2,8).some(([key])=>page===key)&&<nav className="flex gap-2 overflow-x-auto pb-2" aria-label={en?'Categories':'Kategoriler'}>
  {categories.slice(2,8).map(([key,label])=><button key={key} disabled={page===key} aria-current={page===key?'page':undefined} className="shrink-0 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold disabled:border-emerald-700 disabled:bg-emerald-50 disabled:text-emerald-800" onClick={()=>navigate(key)}>{label}</button>)}
@@ -173,5 +191,5 @@ export default function Market({services,token,logout,en,page,open}:{page:string
  </section>}<button className={button} onClick={()=>run(l.mine?'close':'contact',{id:l.id})}>{l.mine?(en?'Close listing':'İlanı kapat'):(en?'Message seller':'Mesaj yaz')}</button></article>)}
  </>)}
  </>}
- </fieldset>
+ </fieldset></div></>
 }

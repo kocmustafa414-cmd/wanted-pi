@@ -123,3 +123,11 @@
     @apply bg-background text-foreground;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .wanted-slide { animation: wanted-enter 180ms ease-out both; }
+  @keyframes wanted-enter {
+    from { opacity: 0; transform: translateX(12px); }
+    to { opacity: 1; transform: none; }
+  }
+}

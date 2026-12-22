@@ -1,4 +1,5 @@
 'use client'
+import {UserRound,Share2,LogOut} from 'lucide-react'
 import Moderation from './moderation'
 import Payments from './payments'
 import Points from './points'
@@ -14,6 +15,15 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
   const [phase,setPhase]=useState('checking')
   const [name,setName]=useState('')
   const [error,setError]=useState('')
+  const [shareNote,setShareNote]=useState('')
+  async function share(){
+    const url='https://wantedpi9750.pinet.com'
+    try{
+      if(navigator.share){await navigator.share({title:'Wanted.pi',url});return}
+      await navigator.clipboard.writeText(url)
+      setShareNote(en?'Link copied':'Bağlantı kopyalandı')
+    }catch(e){if((e as Error).name!=='AbortError')setShareNote(url)}
+  }
   const [menu,setMenu]=useState(false)
   const [created,setCreated]=useState(false)
   const [page,open]=useState('')
@@ -93,7 +103,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
   return <div className="mt-3 text-center" aria-live="polite">
     <header className="mb-4 flex items-center gap-3">
     {phase==='signed'&&<>
-      <button type="button" aria-label={en?'Menu':'Menü'} aria-expanded={menu} disabled={writing} onClick={()=>{setError('');setMenu(!menu)}} className="rounded-xl bg-white px-3 py-1 text-2xl text-emerald-900 shadow-sm">{menu?'×':'☰'}</button>
+      <button type="button" aria-label={en?'Menu':'Menü'} aria-expanded={menu} disabled={writing} onClick={()=>{setShareNote('');setError('');setMenu(!menu)}} className="rounded-xl bg-white px-3 py-1 text-2xl text-emerald-900 shadow-sm">{menu?'×':'☰'}</button>
       <strong className="truncate text-emerald-900">@{name}</strong>
     </>}
     {language}</header>
@@ -108,7 +118,8 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     {error && <p role="alert">{error}</p>}
     {(phase==='ready'||phase==='busy') && <button className="mt-5 w-full rounded-xl bg-emerald-800 px-5 py-3 text-white"
       disabled={phase==='busy'} onClick={login}>{phase==='busy'?(en?'Verifying…':'Doğrulanıyor…'):(en?'Sign in with Pi':'Pi ile giriş yap')}</button>}
-    {phase==='signed' && menu && <section className="space-y-3 rounded-3xl bg-white p-4 text-left shadow-sm"><details><summary className="cursor-pointer font-bold text-emerald-900">{en?"My profile":"Profilim"} · @{name}</summary><form onSubmit={save} className="space-y-4 text-left">
+    {phase==='signed' && <Market menu={menu} locked={writing} back={()=>setMenu(true)} page={page} open={key=>{setCreated(false);setError('');setMenu(false);open(key)}} en={en} services={services} token={token.current} logout={close}/>}
+    {phase==='signed' && menu && <section className="wanted-slide mt-3 space-y-3 rounded-3xl bg-white p-4 text-left shadow-sm"><details><summary className="flex items-center gap-3 cursor-pointer font-bold text-emerald-900 py-2"><UserRound size={20}/>{en?"My profile":"Profilim"} · @{name}</summary><form onSubmit={save} className="space-y-4 text-left">
       <fieldset disabled={writing} className="space-y-3">
         <label className="block">{(en?'Profession (optional)':'Meslek (isteğe bağlı)')}
           <input className="block w-full rounded-xl border bg-white p-3" maxLength={80}
@@ -122,8 +133,9 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     <Points en={en} token={token.current} logout={close}/>
     <Payments en={en} token={token.current} logout={close}/>
     <Moderation token={token.current} en={en}/>
-    <button className="underline" disabled={writing} onClick={close}>{en?'Sign out':'Çıkış yap'}</button>
+    <button className="flex items-center gap-3 p-2 font-semibold text-emerald-800" onClick={share}><Share2 size={19}/>{en?'Invite a friend':'Arkadaşına tavsiye et'}</button>
+    {shareNote&&<p className="break-all select-all text-sm" role="status">{shareNote}</p>}
+    <button className="flex items-center gap-3 p-2 text-rose-700" disabled={writing} onClick={close}><LogOut size={19}/>{en?'Sign out':'Çıkış yap'}</button>
     </section>}
-    {phase==='signed' && <div hidden={menu}><Market page={page} open={key=>{setCreated(false);open(key)}} en={en} services={services} token={token.current} logout={close}/></div>}
   </div>
 }
