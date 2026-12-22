@@ -36,9 +36,14 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
  if(!Number.isInteger(size)||size<1||size>(market?20000:1024))return reply(413)
  const body=await req.json().catch(()=>null)
  if(market){
-  if(!body||typeof body.action!=='string'||!['browse','request','offer','accept','publish','close','contact','chat'].includes(body.action))return reply(400)
-  if(['offer','accept','contact','close','chat'].includes(body.action)&&!(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.id)))return reply(400)
+  if(!body||typeof body.action!=='string'||!['access','queue','moderate','history','points','claim','finish','review','report','browse','request','offer','accept','publish','close','contact','swap','chat'].includes(body.action))return reply(400)
+  if(['moderate','finish','review','report','offer','accept','contact','swap','close','chat'].includes(body.action)&&!(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.id)))return reply(400)
   if(['offer','publish'].includes(body.action)&&(typeof body.price!=='string'||!/^\d{1,8}(\.\d{1,7})?$/.test(body.price)||Number(body.price)<=0))return reply(400)
+  if(body.action==='claim'&&(typeof body.task!=='string'||!['buyer','provider','land','sale','rent','vehicle','electronics'].includes(body.task)))return reply(400)
+  if(body.action==='review'&&(!/^[1-5]$/.test(body.stars)||typeof body.stars!=='string'))return reply(400)
+  if(body.action==='report'&&(!['offer','request','listing','thread'].includes(body.kind)||
+   !['fraud','abuse','spam','unsafe','other'].includes(body.reason)||
+   typeof body.details!=='string'||!body.details.trim()||body.details.length>1000))return reply(400)
   if(body.action==='chat'&&body.content!=null&&(typeof body.content!=='string'||!body.content.trim()||body.content.length>2000))return reply(400)
  }else if(!body||!['view','save'].includes(body.action)||Object.keys(body).some(k=>!['action','name','profession'].includes(k)))return reply(400)
  const edit=body.action==='save'
@@ -52,13 +57,20 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
   if(typeof uid!=='string'||!uid.trim()||uid.length>128)return reply(401)
   const subject=createHmac('sha256',Buffer.from(salt,'hex')).update(JSON.stringify(['wanted-mainnet',binding.appId,uid])).digest('hex')
   const chat=market&&body.action==='chat'
-  const rpc=chat?'chat':market?'market':'profile'
+  const history=market&&body.action==='history'
+  const moderation=market&&['access','queue','moderate'].includes(body.action)
+  const rpc=moderation?'moderation':history?'history':market&&['claim','points'].includes(body.action)?'points':chat?'chat':market?'market':'profile'
   const r=await send('https://'+binding.project+'.supabase.co/rest/v1/rpc/wanted_mainnet_'+rpc,{
    ...opts,method:'POST',signal:AbortSignal.timeout(7000),headers:{apikey:key,'Content-Type':'application/json'},
-   body:JSON.stringify(chat?{subject,conversation:body.id,content:body.content??null}:market?{subject,payload:body}:{subject,profile_name:edit?body.name.trim():null,job_title:edit?body.profession.trim():null})
+   body:JSON.stringify(history?{subject}:chat?{subject,conversation:body.id,content:body.content??null}:market?{subject,payload:body}:{subject,profile_name:edit?body.name.trim():null,job_title:edit?body.profession.trim():null})
   })
   if(!r.ok)return reply([400,403,409].includes(r.status)?r.status:503)
   const result=await r.json()
+  if(history){
+   if(!Array.isArray(result))return reply(503)
+   const address=env.WANTED_MAINNET_INCOMING_WALLET||''
+   return reply(200,{orders:result,enabled:false,recipient:/^G[A-Z2-7]{55}$/.test(address)?address.slice(0,5)+'…'+address.slice(-5):null})
+  }
   return reply(200,market?result:{name:result.name,profession:result.profession})
  }catch{return reply(503)}
 }

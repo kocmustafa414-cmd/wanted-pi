@@ -492,14 +492,28 @@ function buildSafeSnapshot(state: any) {
 async function supabaseUploadDocument(..._args: unknown[]):Promise<{fileName:string;fileUrl:string}>{throw new Error('Offline preparation')}
 
 export default function AppPage(){
+  const [lang,setLang]=useState<Lang>('tr')
+  useEffect(()=>{
+    let preferred=navigator.language?.startsWith('tr')?'tr':'en'
+    try{preferred=localStorage.getItem('wanted.mainnet.lang')||preferred}catch{}
+    setLang(preferred==='tr'?'tr':'en')
+  },[])
+  useEffect(()=>{document.documentElement.lang=lang},[lang])
+  const en=lang==='en'
+
   return <main className="mx-auto max-w-md p-5 text-slate-950">
-    <LandingWantedCenter/>
+    <div className="flex justify-end"><button className="rounded-full bg-white border px-4 py-2 font-bold text-emerald-800" onClick={()=>{
+      const next=en?'tr':'en'
+      setLang(next)
+      try{localStorage.setItem('wanted.mainnet.lang',next)}catch{}
+    }}>{en?'Türkçe':'English'}</button></div>
+    <LandingWantedCenter en={en}/>
     <section className="mt-6 rounded-3xl bg-emerald-50 p-5 text-center">
-      <h1 className="text-xl font-bold">Mainnet hazırlık sürümü</h1>
-      <MainnetLogin services={Array.from(new Set(allServices.map(s=>s.title)))}/>
+      <h1 className="text-xl font-bold">{en?'Mainnet preview':'Mainnet hazırlık sürümü'}</h1>
+      <MainnetLogin en={en} services={Array.from(new Set(allServices.map(s=>s.title)))}/>
       <p className="mt-3">Gerçek Pi ödemeleri kapalı.</p>
       <p lang="en">Payments are disabled.</p>
-      <nav className="mt-4 flex justify-center gap-4 underline"><a href="/privacy">Gizlilik</a><a href="/terms">Koşullar</a></nav>
+      <nav className="mt-4 flex justify-center gap-4 underline"><a href={en?"/privacy#en":"/privacy"}>{en?"Privacy":"Gizlilik"}</a><a href={en?"/terms#en":"/terms"}>{en?"Terms":"Koşullar"}</a></nav>
     </section>
   </main>
 }
@@ -1114,7 +1128,7 @@ function ArchivedServiceView() {
   );
 }
 
-function LandingWantedCenter() {
+function LandingWantedCenter({en=false}:{en?:boolean}) {
   return (
     <div className="flex-1 min-h-[270px] rounded-[36px] bg-gradient-to-br from-white via-[#F8FBFF] to-[#EEF7FF] border border-white shadow-[0_24px_70px_rgba(15,23,42,0.10)] my-3 p-5 flex flex-col items-center justify-center text-center relative overflow-hidden">
       <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 rounded-full bg-[#2563EB]/12 blur-3xl" />
@@ -1145,9 +1159,9 @@ function LandingWantedCenter() {
         <span className="text-[46px] leading-none font-black text-[#16A34A]">.pi</span>
       </div>
       <div className="mt-3 h-7 flex justify-center overflow-hidden">
-        <p className="text-[17px] font-black text-[#16A34A] whitespace-nowrap overflow-hidden border-r-2 border-[#16A34A] animate-[typeOnce_2.8s_steps(28)_forwards]">Arayan bulur, çalışan kazanır.</p>
+        <p className="text-[17px] font-black text-[#16A34A] whitespace-nowrap overflow-hidden border-r-2 border-[#16A34A] animate-[typeOnce_2.8s_steps(28)_forwards]">{en?'Find help. Offer skills.':'Arayan bulur, çalışan kazanır.'}</p>
       </div>
-      <p className="mt-2 text-sm text-[#667085] max-w-xs leading-relaxed opacity-0 animate-[fadeInText_1s_ease-out_2.7s_forwards]">Pi ekosistemi için sade, hızlı ve güven veren hizmet pazarı.</p>
+      <p className="mt-2 text-sm text-[#667085] max-w-xs leading-relaxed opacity-0 animate-[fadeInText_1s_ease-out_2.7s_forwards]">{en?'Local services, remote work and listings worldwide.':'Yerel hizmetler, uzaktan işler ve dünya çapında ilanlar.'}</p>
       <style>{`
         @keyframes orbitSpin {
           from { transform: rotate(0deg); }

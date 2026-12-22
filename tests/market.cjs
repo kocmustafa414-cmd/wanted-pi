@@ -22,7 +22,43 @@ async function test(){
  assert.equal((await chat('a')).length,1)
  const market=async(x,body)=>(await db.query('select public.wanted_mainnet_market($1,$2::jsonb) result',[x.repeat(64),JSON.stringify(body)])).rows[0].result
  await db.exec("reset role; update wanted_mainnet.profiles set profession='QA'; set role service_role")
- const rid=(await market('a',{action:'request',title:'Test job'})).requests[0].id
+ await db.exec('reset role')
+ await db.exec(require('fs').readFileSync('supabase/migrations/20261221215923_global_market.sql','utf8'))
+ await db.exec(require('fs').readFileSync('supabase/migrations/20261221220837_listing_exchange.sql','utf8'))
+ await db.exec('set role service_role')
+ await db.exec('reset role')
+ await db.exec(require('fs').readFileSync('supabase/migrations/20261221221545_trust_reports.sql','utf8'))
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role)
+  for(const table of ['reports','reviews']) await assert.rejects(db.query('select * from wanted_mainnet.'+table),{code:'42501'})
+ }
+ await db.exec("reset role; update wanted_mainnet.profiles set profession='' where owner_id=repeat('c',64)")
+ await db.exec(require('fs').readFileSync('supabase/migrations/20261222065621_wanted_points.sql','utf8'))
+ const points=async (x,task)=> (await db.query('select public.wanted_mainnet_points($1,$2::jsonb) as data',[x.repeat(64),JSON.stringify({action:task?'claim':'points',task,points:999})])).rows[0].data
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role)
+  await assert.rejects(db.query('select * from wanted_mainnet.point_claims'),{code:'42501'})
+  if(role!=='service_role')await assert.rejects(points('b','buyer'),{code:'42501'})
+ }
+ await assert.rejects(points('c','provider'),{code:'42501'})
+ await assert.rejects(points('a','land'),{code:'42501'})
+ await assert.rejects(points('d','buyer'),{code:'42501'})
+ await assert.rejects(points('b','land'),{code:'42501'}) // draft
+ assert.equal((await points('b','buyer')).balance,5)
+ assert.equal((await points('b','provider')).balance,15)
+ assert.equal((await points('b')).tasks.filter(t=>t.claimed).length,2)
+ assert.equal((await points('a')).balance,0)
+ await db.exec("reset role; update wanted_mainnet.profiles set profession='QA'; set role service_role")
+ console.log('PASS points eligibility, isolation, replay, server values')
+ const find=async filters=>(await market('c',{action:'browse',filters})).requests
+ await assert.rejects(market('a',{action:'request',title:'invalid',mode:'local',country:'ZZ',city:'Test'}))
+ await assert.rejects(market('a',{action:'request',title:'invalid',mode:'local',country:'DE'}))
+ await market('a',{action:'request',title:'Work online',mode:'remote',country:'TR',city:'Private'})
+ assert.equal((await find({mode:'remote'}))[0].city,null)
+ const rid=(await market('a',{action:'request',title:'Test job',mode:'local',country:'TR',city:'İstanbul'})).requests[0].id
+ assert.equal((await find({country:'TR',city:'istanbul'})).length,1)
+ assert.equal((await find({country:'DE'})).length,0)
+ assert.equal((await find({mode:'remote'})).length,1)
  const bid={action:'offer',price:'0.2',id:rid}
  await assert.rejects(market('a',bid))
  const oid=(await market('b',bid)).offers[0].id
@@ -31,13 +67,82 @@ async function test(){
  await assert.rejects(market('c',{action:'accept',id:oid}))
  assert.equal((await market('a',{action:'accept',id:oid})).threads.length,2)
  await assert.rejects(market('c',bid))
- const lid=(await market('b',{action:'publish',category:'rent',price:'3',title:'Flat',description:'Test',location:'TR'})).listings[0].id
+ const lid=(await market('b',{action:'publish',category:'rent',country:'DE',city:'Berlin',mode:'local',price:'3',title:'Flat',description:'Test',location:'TR'})).listings[0].id
+ assert.equal((await market('c',{action:'browse',filters:{country:'DE',city:'berlin'}})).listings.length,1)
+ assert.equal((await market('c',{action:'browse',filters:{country:'TR'}})).listings.length,0)
  await assert.rejects(market('c',{action:'close',id:lid}))
  assert.equal((await market('c',{action:'contact',id:lid})).threads.length,1)
+ assert.equal((await points('b','rent')).balance,18)
+ assert.equal((await points('b','rent')).balance,18)
  assert.equal((await market('b',{action:'close',id:lid})).listings.length,0)
+ assert.equal((await points('b')).balance,18)
+ console.log('PASS published listing, repeat claim, balance after closing')
+ const swapped=(await market('b',{action:'publish',title:'Laptop',description:'Test',price:'2',category:'electronics',mode:'local',city:'Berlin',country:'DE',exchange:'Camera'})).listings[0]
+ assert.equal((await market('c',{action:'browse',filters:{swap:'yes'}})).listings.length,1)
+ assert.equal(swapped.exchange_terms,'Camera')
+ const swap={action:'swap',id:swapped.id,proposal:'Camera from TR'}
+ await assert.rejects(market('b',swap))
+ await assert.rejects(market('c',{...swap,id:lid}))
+ const convo=(await market('c',swap)).threads.find(t=>t.title==='Laptop')
+ assert.ok(convo)
+ const readSwap=async x=>(await db.query('select * from public.wanted_mainnet_chat($1,$2,null)',[x.repeat(64),convo.id])).rows
+ assert.equal((await readSwap('b'))[0].message_body,'Takas / Swap · Camera from TR')
+ await assert.rejects(readSwap('a'))
+ const job=(await market('a',{action:'browse'})).threads.find(t=>t.service)
+ const finish={action:'finish',id:job.id}
+ const rate={action:'review',id:job.id,stars:'5'}
+ await assert.rejects(market('c',finish),{code:'42501'})
+ await assert.rejects(market('b',{...finish,id:convo.id}),{code:'42501'})
+ await assert.rejects(market('a',rate),{code:'42501'})
+ await market('a',finish)
+ await market('a',finish)
+ await assert.rejects(market('a',rate),{code:'42501'})
+ await market('b',finish)
+ await assert.rejects(market('c',rate),{code:'42501'})
+ await assert.rejects(market('a',{...rate,stars:'6'}))
+ await market('a',rate)
+ await assert.rejects(market('a',rate),{code:'23505'})
+ await market('b',{...rate,stars:'4'})
+ const report={action:'report',id:job.id,kind:'thread',reason:'spam',details:'private QA text'}
+ await assert.rejects(market('c',report),{code:'42501'})
+ await assert.rejects(market('b',{...report,kind:'listing',id:swapped.id}),{code:'42501'})
+ await market('a',report)
+ await assert.rejects(market('a',report),{code:'23505'})
+ const after=await market('b',{action:'browse'})
+ assert.ok(!JSON.stringify(after).includes(report.details))
+ assert.equal(after.threads.find(t=>t.service).score.average,4)
+ assert.deepEqual(after.listings[0].score,{count:1,average:5})
+ assert.equal(after.threads.find(t=>t.service).rated,4)
+ console.log('PASS mutual completion, one rating, private reports, role restrictions, no self-review')
+ await db.exec('reset role')
+ await db.exec(require('fs').readFileSync('supabase/migrations/20261222082406_report_queue.sql','utf8'))
+ const mod=async(x,action='queue',extra={})=>(await db.query('select public.wanted_mainnet_moderation($1,$2::jsonb) r',[x.repeat(64),JSON.stringify({action,...extra})])).rows[0].r
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role)
+  for(const t of ['moderators','report_events'])await assert.rejects(db.query('select * from wanted_mainnet.'+t),{code:'42501'})
+  if(role!=='service_role')await assert.rejects(mod('c'),{code:'42501'})
+ }
+ assert.equal((await mod('c','access')).allowed,false)
+ await assert.rejects(mod('c','queue',{subject:'a',allowed:true}),{code:'42501'})
+ await db.exec("reset role; insert into wanted_mainnet.moderators select owner_id from wanted_mainnet.profiles; set role service_role")
+ assert.deepEqual(await mod('a'),[])
+ assert.deepEqual(await mod('b'),[])
+ const [ticket]=await mod('c')
+ assert.equal(ticket.details,report.details)
+ assert.ok(!ticket.reporter&&!ticket.reported)
+ const change=(user,state)=>mod(user,'moderate',{id:ticket.id,state})
+ await assert.rejects(change('b','reviewing'),{code:'42501'})
+ await assert.rejects(change('c','resolved'),{code:'42501'})
+ assert.equal((await change('c','reviewing'))[0].status,'reviewing')
+ assert.deepEqual(await change('c','resolved'),[])
+ await assert.rejects(change('c','dismissed'),{code:'42501'})
+ await db.exec('reset role')
+ assert.equal((await db.query('select * from wanted_mainnet.report_events')).rows.length,2)
+ console.log('PASS private moderation, conflict exclusion, transitions and audit')
+ console.log('PASS private swaps')
  await db.exec('set role anon')
  await assert.rejects(market('a',{action:'browse'}))
  console.log('PASS: marketplace requests, offers, acceptance, private chat, listings, ownership')
  console.log('PASS: 5 tables, 3 roles, participant access and isolation')
 }
-test().catch(e=>{console.error(e.message);process.exitCode=1}).finally(()=>db.close())
+test().catch(e=>{console.error(e.stack?.slice(0,500));process.exitCode=1}).finally(()=>db.close())

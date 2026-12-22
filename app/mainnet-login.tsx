@@ -1,4 +1,7 @@
 'use client'
+import Moderation from './moderation'
+import Payments from './payments'
+import Points from './points'
 import Market from './market'
 import Script from 'next/script'
 import {useEffect, useState, useRef} from 'react'
@@ -7,7 +10,7 @@ type SDK = {
   init(options:{version:string, sandbox:boolean}):void
   authenticate(scopes:string[], incomplete:()=>void):Promise<{accessToken:string}>
 }
-export default function MainnetLogin({services}:{services:string[]}){
+export default function MainnetLogin({services,en}:{services:string[],en:boolean}){
   const [phase,setPhase]=useState('checking')
   const [name,setName]=useState('')
   const [error,setError]=useState('')
@@ -37,7 +40,7 @@ export default function MainnetLogin({services}:{services:string[]}){
         body:JSON.stringify({action:'save',name:name.trim(),profession:profession.trim()})})
       if(response.status===401){
         close()
-        setError('Pi oturumun sona erdi. Yeniden giriş yap.')
+        setError((en?'Session expired. Sign in again.':'Pi oturumun sona erdi. Yeniden giriş yap.'))
         return
       }
       if(!response.ok)throw Error()
@@ -45,7 +48,7 @@ export default function MainnetLogin({services}:{services:string[]}){
       if(data.name!==name.trim() || (data.profession||'')!==profession.trim())throw Error()
       setExists(true)
       setSaved(true)
-    }catch{setError('Kayıt doğrulanamadı. Bilgilerini kontrol edip yeniden dene.')}
+    }catch{setError((en?'Save failed. Check your details and retry.':'Kayıt doğrulanamadı. Bilgilerini kontrol edip yeniden dene.'))}
     finally{setWriting(false)}
   }
   useEffect(()=>{
@@ -69,7 +72,7 @@ export default function MainnetLogin({services}:{services:string[]}){
         headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},
         body:JSON.stringify({action:'view'})})
       if(!response.ok){
-        setError(response.status===401?'Pi oturumu doğrulanamadı.':'Profil servisine ulaşılamadı.')
+        setError(response.status===401?(en?'Unable to verify Pi session.':'Pi oturumu doğrulanamadı.'):(en?'Profile service unavailable.':'Profil servisine ulaşılamadı.'))
         setPhase('ready')
         return
       }
@@ -80,38 +83,41 @@ export default function MainnetLogin({services}:{services:string[]}){
       setName(data.name||'')
       setPhase('signed')
     }catch{
-      setError('Giriş tamamlanamadı. Pi Browser bağlantısını kontrol et.')
+      setError((en?'Sign-in failed. Check your Pi Browser connection.':'Giriş tamamlanamadı. Pi Browser bağlantısını kontrol et.'))
       setPhase('ready')
     }
   }
   return <div className="mt-4" aria-live="polite">
-    {phase==='checking' && 'Bağlantı kontrol ediliyor…'}
+    {phase==='checking' && (en?'Checking connection…':'Bağlantı kontrol ediliyor…')}
     {phase==='closed' && 'Mainnet girişi henüz etkinleştirilmedi. / Sign-in is not yet available.'}
-    {phase==='sdk' && <>Pi yükleniyor…<Script src="https://sdk.minepi.com/pi-sdk.js"
+    {phase==='sdk' && <>{(en?'Loading Pi…':'Pi yükleniyor…')}<Script src="https://sdk.minepi.com/pi-sdk.js"
       onReady={()=>{try{sdk().init({version:'2.0',sandbox:false});setPhase('ready')}catch{setPhase('offline')}}}
       onError={()=>setPhase('offline')}/></>}
-    {phase==='offline' && <a className="underline" href="/">Bağlantı kurulamadı. Yeniden dene</a>}
+    {phase==='offline' && <a className="underline" href="/">{(en?'Connection failed. Retry':'Bağlantı kurulamadı. Yeniden dene')}</a>}
     {error && <p role="alert">{error}</p>}
     {(phase==='ready'||phase==='busy') && <button className="rounded-xl bg-emerald-800 px-5 py-3 text-white"
-      disabled={phase==='busy'} onClick={login}>{phase==='busy'?'Doğrulanıyor…':'Pi ile giriş yap'}</button>}
+      disabled={phase==='busy'} onClick={login}>{phase==='busy'?(en?'Verifying…':'Doğrulanıyor…'):(en?'Sign in with Pi':'Pi ile giriş yap')}</button>}
     {phase==='signed' && <form onSubmit={save} className="space-y-4 text-left">
-      <h2 className="font-bold text-lg">Profilim</h2>
-      <p>Pi hesabın doğrulandı. Bu bilgiler yalnızca kendi profilinde görünür.</p>
+      <h2 className="font-bold text-lg">{(en?'My profile':'Profilim')}</h2>
+      <p>{(en?'Pi account verified. These details are private.':'Pi hesabın doğrulandı. Bu bilgiler yalnızca kendi profilinde görünür.')}</p>
       <fieldset disabled={writing} className="space-y-3">
-        <label className="block">Ad soyad
+        <label className="block">{(en?'Full name':'Ad soyad')}
           <input className="block w-full rounded-xl border bg-white p-3" required maxLength={60}
             autoComplete="name" value={name} onChange={e=>{setName(e.target.value);setSaved(false)}}/>
         </label>
-        <label className="block">Meslek (isteğe bağlı)
+        <label className="block">{(en?'Profession (optional)':'Meslek (isteğe bağlı)')}
           <input className="block w-full rounded-xl border bg-white p-3" maxLength={80}
             value={profession} onChange={e=>{setProfession(e.target.value);setSaved(false)}}/>
         </label>
         <button disabled={!name.trim()||saved} className="w-full rounded-xl bg-emerald-800 p-3 text-white disabled:opacity-60">
-          {writing?'Kaydediliyor…':saved?'Profil kaydedildi':'Profili kaydet'}
+          {writing?(en?'Saving…':'Kaydediliyor…'):saved?(en?'Profile saved':'Profil kaydedildi'):(en?'Save profile':'Profili kaydet')}
         </button>
-        <button type="button" className="underline" onClick={close}>Profili kapat</button>
+        <button type="button" className="underline" onClick={close}>{(en?'Close profile':'Profili kapat')}</button>
       </fieldset>
     </form>}
-    {phase==='signed' && exists && <Market services={services} token={token.current} logout={close}/>}
+    {phase==='signed' && exists && <Points en={en} token={token.current} logout={close}/>}
+    {phase==='signed' && exists && <Payments en={en} token={token.current} logout={close}/>}
+    {phase==='signed' && exists && <Moderation token={token.current} en={en}/>}
+    {phase==='signed' && exists && <Market en={en} services={services} token={token.current} logout={close}/>}
   </div>
 }

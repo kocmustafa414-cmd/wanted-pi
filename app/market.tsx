@@ -1,44 +1,67 @@
 'use client'
+import {Report,Reputation,JobStatus} from './trust'
+import Conversation,{Message} from './conversation'
+import {serviceNames} from './services-en'
+import {Regions,regionName,everywhere,type Region} from './regions'
 import {useState} from 'react'
 import {Search, Briefcase, Map, Building2, Home, Car, Laptop, LayoutGrid, MessagesSquare} from 'lucide-react'
 
-const categories=[
- ['buyer','Hizmet Al',Search],['provider','Hizmet Ver',Briefcase],
- ['land','Satılık Arsa',Map],['sale','Satılık Daire',Building2],['rent','Kiralık Daire',Home],
- ['vehicle','Araç Alım Satım',Car],['electronics','Teknoloji ve Elektronik',Laptop],
- ['all','Tüm İlanlar',LayoutGrid],['threads','Mesajlar',MessagesSquare]
+const categoriesFor=(en:boolean)=>[
+ ['buyer',en?'Request a service':'Hizmet Al',Search],['provider',en?'Offer services':'Hizmet Ver',Briefcase],
+ ['land',en?'Land for sale':'Satılık Arsa',Map],['sale',en?'Homes for sale':'Satılık Daire',Building2],['rent',en?'Homes for rent':'Kiralık Daire',Home],
+ ['vehicle',en?'Vehicles':'Araç Alım Satım',Car],['electronics',en?'Tech and electronics':'Teknoloji ve Elektronik',Laptop],
+ ['all',en?'All listings':'Tüm İlanlar',LayoutGrid],['threads',en?'Messages':'Mesajlar',MessagesSquare]
 ] as const
-type Row={id:string,title:string,mine:boolean,price:string,category:string,description:string,location:string,accepted:boolean,closed:boolean}
-type Msg={mine:boolean,message_body:string,message_id:string}
+type Row=Region & {score:{count:number,average:number|null},service:boolean,confirmed:boolean,peer_confirmed:boolean,rated:number|null,exchange_terms?:string,id:string,title:string,mine:boolean,price:string,category:string,description:string,location:string,accepted:boolean,closed:boolean}
 type Board={requests:Row[],offers:Row[],threads:Row[],listings:Row[]}
 const input='w-full p-3 border border-slate-300 rounded-xl bg-white text-slate-900'
 const button='rounded-xl bg-emerald-800 text-white px-4 py-3 font-semibold disabled:opacity-50'
 const card='rounded-2xl border border-slate-200 bg-white p-4 space-y-3 break-words'
-export default function Market({services,token,logout}:{services:string[],token:string,logout:()=>void}){
+export default function Market({services,token,logout,en}:{en:boolean,services:string[],token:string,logout:()=>void}){
+ const categories=categoriesFor(en)
+ const lang=en?'en':'tr'
+ const [area,setArea]=useState<Region>(everywhere)
+ const [place,setPlace]=useState<Region>({...everywhere,mode:'local'})
+ const [applied,apply]=useState<Region>(everywhere)
+ const areaText=(r:Region)=>r.mode==='remote'?(en?'Remote · Worldwide':'Uzaktan · Dünya çapında'):[r.city,regionName(r.country,lang)].filter(Boolean).join(', ')
+ const [swapOnly,swapFilter]=useState(false)
  const [page,open]=useState('')
  const [board,set]=useState<Board>()
  const [busy,wait]=useState(false)
  const [note,say]=useState('')
  const [thread,select]=useState('')
- const [messages,show]=useState<Msg[]>([])
+ const [messages,show]=useState<Message[]>([])
  const [search,filter]=useState('')
- async function run(action:string,fields:Record<string,string>={}){
+ async function run(action:string,fields:Record<string,string>={},scope=applied,section=page,swap=swapOnly){
   if(busy)return false
   wait(true);say('')
   try{
-   const r=await fetch('/api/market',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({...fields,action})})
+   const r=await fetch('/api/market',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({...fields,action,filters:{...scope,swap:swap&&section===page?'yes':'',category:['land','rent','sale','vehicle','electronics'].includes(section)?section:''}})})
    if(r.status===401){logout();return false}
    if(!r.ok){
-    say(r.status===403?'Bu işlem için yetkin yok. Teklif için mesleğini profiline kaydet.':r.status===409?'İşlem zaten yapılmış olabilir. Yenile.':r.status===400?'Alanları ve Pi tutarını kontrol et.':'İşlem doğrulanamadı. Tekrar göndermeden önce yenile.')
+    if(action==='report'){
+     say(r.status===409?(en?'You already have an open report.':'Bu konuda açık bir şikâyetin var.'):(en?'Report not confirmed. Check your input.':'Şikâyet kaydı doğrulanamadı. Bilgileri kontrol et.'))
+     return false
+    }
+    say(r.status===403?(en?'Action unavailable. Save your profession before quoting.':'Bu işlem için yetkin yok. Teklif için mesleğini profiline kaydet.'):r.status===409?(en?'This may already be done. Refresh.':'İşlem zaten yapılmış olabilir. Yenile.'):r.status===400?(en?'Check all fields and the Pi amount.':'Alanları ve Pi tutarını kontrol et.'):(en?'Unable to confirm. Refresh before retrying.':'İşlem doğrulanamadı. Tekrar göndermeden önce yenile.'))
     return false
    }
    const data=await r.json()
-   if(action==='chat'){show(data);select(fields.id)}
-   else set(data)
-   if(action==='contact'){open('threads');say('Mesajlardan ilgili ilanı aç.')}
-   if(action==='accept')say('Teklif seçildi. Mesajlardan görüşebilirsin.')
+   if(action==='chat'){
+    show(data);select(fields.id)
+    if(!fields.content){
+     const refresh=await fetch('/api/market',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'browse'})})
+     if(refresh.status===401){logout();return false}
+     if(refresh.ok)set(await refresh.json())
+     else say(en?'Refresh to check job status.':'İş durumunu kontrol etmek için yenile.')
+    }
+   }
+   else {set(data);apply(scope)}
+   if(action==='contact'||action==='swap'){swapFilter(false);open('threads');say((en?'Open the listing in Messages.':'Mesajlardan ilgili ilanı aç.'))}
+   if(action==='report')say(en?'Report recorded privately.':'Şikâyetin gizli olarak kaydedildi.')
+   if(action==='accept')say((en?'Quote selected. Chat in Messages.':'Teklif seçildi. Mesajlardan görüşebilirsin.'))
    return true
-  }catch{say('Bağlantı kesildi. Yenileyerek kontrol et.');return false}
+  }catch{say((en?'Disconnected. Refresh to check.':'Bağlantı kesildi. Yenileyerek kontrol et.'));return false}
   finally{wait(false)}
  }
  function form(action:string,id=''){
@@ -47,47 +70,81 @@ export default function Market({services,token,logout}:{services:string[],token:
    const el=e.currentTarget
    const values=Object.fromEntries(new FormData(el)) as Record<string,string>
    if(values.price)values.price=values.price.replace(',','.')
+   if(action==='request'||action==='publish'){
+    if(place.mode!=='remote'&&(!place.country||!place.city.trim())){say(en?'Enter a country and city.':'Ülke ve şehir gir.');return}
+    Object.assign(values,place,{city:place.city.trim()})
+    if(action==='publish')values.location=place.city.trim()
+   }
    if(action==='request')values.title=values.service+' · '+values.title
-   if(await run(action,{...values,...(id?{id}:{})}))el.reset()
+   const posting=action==='publish'||action==='request'
+   if(await run(action,{...values,...(id?{id}:{})},posting?everywhere:applied)){
+    el.reset()
+    if(posting){setArea(everywhere);filter('');say(en?'Published':'Yayımlandı')}
+   }
   }
  }
- const price=<input className={input} name="price" required inputMode="decimal" placeholder="Tutar (Pi)" aria-label="Pi tutarı"/>
- const listings=board?.listings.filter(l=>(page==='all'||l.category===page)&&[l.title,l.location,l.description].join(' ').toLocaleLowerCase('tr').includes(search.toLocaleLowerCase('tr')))
+ function localTitle(title:string){
+   const [key,...detail]=title.split(' · ')
+   return en&&detail.length&&Object.prototype.hasOwnProperty.call(serviceNames,key)?[serviceNames[key],...detail].join(' · '):title
+ }
+ const price=<input className={input} name="price" required inputMode="decimal" placeholder={(en?'Amount (Pi)':'Tutar (Pi)')} aria-label={(en?'Pi amount':'Pi tutarı')}/>
+ const listings=board?.listings.filter(l=>(page==='all'||l.category===page)&&[l.title,l.location,l.description].join(' ').toLocaleLowerCase(lang).includes(search.toLocaleLowerCase(lang)))
+ const current=board?.threads.find(t=>t.id===thread)
  const buyer=page==='buyer'
  return <fieldset disabled={busy} className="mt-5 space-y-3 text-left min-w-0">
- {!page?categories.map(([key,label,Icon])=><button key={key} className={card+' w-full flex items-center gap-3 font-semibold'} onClick={()=>{open(key);set(undefined);filter('');run('browse')}}><Icon className="text-emerald-700"/>{label}<span className="ml-auto">›</span></button>):<>
- <div className="flex justify-between"><button onClick={()=>{open('');select('');say('')}}>← Menü</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>Yenile</button></div>
+ {!page?categories.map(([key,label,Icon])=><button key={key} className={card+' w-full flex items-center gap-3 font-semibold'} onClick={()=>{open(key);swapFilter(false);set(undefined);filter('');setArea(everywhere);apply(everywhere);setPlace({...everywhere,mode:'local'});run('browse',{},everywhere,key)}}><Icon className="text-emerald-700"/>{label}<span className="ml-auto">›</span></button>):<>
+ <div className="flex justify-between"><button onClick={()=>{open('');select('');say('')}}>{(en?'← Menu':'← Menü')}</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>{(en?'Refresh':'Yenile')}</button></div>
  <h2 className="text-xl font-bold">{categories.find(c=>c[0]===page)?.[1]}</h2>
- {busy&&<p>İşleniyor…</p>}{note&&<p role="status">{note}</p>}
+ {busy&&<p>{(en?'Working…':'İşleniyor…')}</p>}{note&&<p role="status">{note}</p>}
+ {board&&page!=='threads'&&page!=='buyer'&&<div className={card}>
+ <Regions lang={lang} value={area} change={setArea} goods={page!=='provider'}/>
+ {page!=='provider'&&<label className="flex gap-2"><input type="checkbox" checked={swapOnly} onChange={e=>swapFilter(e.target.checked)}/>{en?'Open to swaps only':'Sadece takasa açık ilanlar'}</label>}
+ <button className={button} onClick={()=>run('browse',{},area)}>{en?'Apply filters':'Filtrele'}</button>
+ <button className="ml-3" onClick={()=>{setArea(everywhere);filter('');swapFilter(false);run('browse',{},everywhere,page,false)}}>{en?'Reset':'Temizle'}</button>
+ <p className="text-sm">{areaText(applied)||(applied.mode==='local'?(en?'Local':'Yerel'):(en?'All regions':'Tüm bölgeler'))}</p>
+ </div>}
  {board&&(page==='threads'?thread?<>
- <button onClick={()=>select('')}>← Görüşmeler</button>
+ <button onClick={()=>select('')}>{(en?'← Conversations':'← Görüşmeler')}</button>
  <h3>{board.threads.find(t=>t.id===thread)?.title}</h3>
- {[...messages].reverse().map(m=><p key={m.message_id} className={card}>{m.mine?'Sen':'Karşı taraf'} · {m.message_body}</p>)}
- <form onSubmit={form('chat',thread)}><textarea className={input} name="content" placeholder="Mesajın" maxLength={2000} required/><button className={button}>Gönder</button></form>
- </>:board.threads.length?board.threads.map(t=><button className={card+' w-full'} key={t.id} onClick={()=>run('chat',{id:t.id})}>{t.title} ›</button>):<p>Henüz görüşmen yok.</p>
+ {current&&<JobStatus key={thread} item={current} en={en} run={run}/>}
+ <Conversation key={thread} messages={messages} en={en} send={content=>run("chat",{id:thread,content})}/>
+ </>:board.threads.length?board.threads.map(t=><button className={card+' w-full'} key={t.id} onClick={()=>run('chat',{id:t.id})}>{localTitle(t.title)} ›</button>):<p>{(en?'No conversations yet.':'Henüz görüşmen yok.')}</p>
  :buyer||page==='provider'?<>
  {buyer?<form className={card} onSubmit={form('request')}>
- <select name="service" aria-label="Hizmet" className={input}>{services.map(s=><option key={s}>{s}</option>)}</select>
- <input className={input} name="title" required maxLength={60} placeholder="İhtiyacın ve ilçen"/>
- <small>Talep üyelere görünür. İletişim bilgisi ekleme.</small>
- <button className={button}>Talep oluştur</button></form>:<p>Teklif için mesleğini profiline kaydet.</p>}
- <h3 className="font-bold">{buyer?'Açık taleplerim':'Açık talep pazarı'}</h3>
- {!board.requests.some(r=>r.mine===buyer)&&<p>Açık talep yok.</p>}
- {board.requests.filter(r=>r.mine===buyer).map(r=><article key={r.id} className={card}>{r.title}
- {!buyer&&<form onSubmit={form('offer',r.id)}>{price}<button className={button}>Teklif ver</button></form>}</article>)}
- <h3 className="font-bold">{buyer?'Gelen teklifler':'Tekliflerim'}</h3>
- {board.offers.filter(o=>o.mine===buyer).map(o=><article key={o.id} className={card}><p>{o.title} · {o.price} Pi</p>
- {o.accepted?'Seçildi · Mesajlar bölümüne git':o.closed?'Talep kapandı':buyer?<button className={button} onClick={()=>run('accept',{id:o.id})}>Teklifi seç ve sohbet başlat</button>:'Yanıt bekliyor'}</article>)}
+ <Regions lang={lang} value={place} change={setPlace} posting/>
+ <select name="service" aria-label={(en?'Service':'Hizmet')} className={input}>{services.map(s=><option key={s} value={s}>{en?serviceNames[s]||s:s}</option>)}</select>
+ <input className={input} name="title" required maxLength={60} placeholder={(en?'Describe your needs':'İhtiyacını açıkla')}/>
+ <small>{(en?'Visible to members. Omit contact details.':'Talep üyelere görünür. İletişim bilgisi ekleme.')}</small>
+ <button className={button}>{(en?'Post request':'Talep oluştur')}</button></form>:<p>{(en?'Save your profession before quoting.':'Teklif için mesleğini profiline kaydet.')}</p>}
+ <h3 className="font-bold">{buyer?(en?'My open requests':'Açık taleplerim'):(en?'Open requests':'Açık talep pazarı')}</h3>
+ {!board.requests.some(r=>r.mine===buyer)&&<p>{(en?'No open requests.':'Açık talep yok.')}</p>}
+ {board.requests.filter(r=>r.mine===buyer).map(r=><article key={r.id} className={card}><p className="text-emerald-800 font-semibold">{areaText(r)}</p>{localTitle(r.title)}{!buyer&&<><Reputation item={r} en={en}/><Report item={r} kind="request" run={run} en={en}/></>}
+ {!buyer&&<form onSubmit={form('offer',r.id)}>{price}<button className={button}>{(en?'Send quote':'Teklif ver')}</button></form>}</article>)}
+ <h3 className="font-bold">{buyer?(en?'Received quotes':'Gelen teklifler'):(en?'My quotes':'Tekliflerim')}</h3>
+ {board.offers.filter(o=>o.mine===buyer).map(o=><article key={o.id} className={card}><p>{localTitle(o.title)} · {o.price} Pi</p><Reputation item={o} en={en}/><Report item={o} kind="offer" run={run} en={en}/>
+ {o.accepted?(en?'Selected · Open Messages':'Seçildi · Mesajlar bölümüne git'):o.closed?(en?'Request closed':'Talep kapandı'):buyer?<button className={button} onClick={()=>run('accept',{id:o.id})}>{(en?'Select quote and start chat':'Teklifi seç ve sohbet başlat')}</button>:(en?'Awaiting reply':'Yanıt bekliyor')}</article>)}
  </>:<>
- <input className={input} value={search} onChange={e=>filter(e.target.value)} placeholder="Başlık veya konum ara"/>
- {page!=='all'&&<details className={card}><summary>+ İlan ver</summary><form className="space-y-2" onSubmit={form('publish')}>
+ <input className={input} value={search} onChange={e=>filter(e.target.value)} placeholder={(en?'Search title or location':'Başlık veya konum ara')}/>
+ {page!=='all'&&<details className={card}><summary>{(en?'+ Post listing':'+ İlan ver')}</summary><form className="space-y-2" onSubmit={form('publish')}>
  <input type="hidden" name="category" value={page}/>
- <input name="title" className={input} minLength={3} maxLength={120} required placeholder="Başlık"/>
- <input name="location" className={input} required maxLength={150} placeholder="İl ve ilçe"/>
- <textarea name="description" className={input} required maxLength={4000} placeholder="Açıklama"/>{price}
- <p>Üyelere görünür. Kişisel bilgi ekleme.</p><button className={button}>İlanı yayımla</button></form></details>}
- {!listings?.length&&<p>Eşleşen ilan yok.</p>}
- {listings?.map(l=><article className={card} key={l.id}><strong>{l.title} · {l.price} Pi</strong><p>{l.location}</p><p>{l.description}</p><button className={button} onClick={()=>run(l.mine?'close':'contact',{id:l.id})}>{l.mine?'İlanı kapat':'Mesaj yaz'}</button></article>)}
+ <input name="title" className={input} minLength={3} maxLength={120} required placeholder={(en?'Title':'Başlık')}/>
+ <Regions lang={lang} value={place} change={setPlace} posting goods/>
+ <label className="block">{en?'Swap for (optional)':'Takas karşılığı (isteğe bağlı)'}
+ <input className={input} name="exchange" maxLength={300} placeholder={en?'Item or service, delivery area':'Ürün veya hizmet, teslim bölgesi'}/></label>
+ <textarea name="description" className={input} required maxLength={4000} placeholder={(en?'Description':'Açıklama')}/>{price}
+ <p>{(en?'Visible to members. Omit private details.':'Üyelere görünür. Kişisel bilgi ekleme.')}</p><button className={button}>{(en?'Publish listing':'İlanı yayımla')}</button></form></details>}
+ {!listings?.length&&<p>{(en?'No matching listings.':'Eşleşen ilan yok.')}</p>}
+ {listings?.map(l=><article className={card} key={l.id}><strong>{l.title} · {l.price} Pi</strong><p>{areaText(l)||l.location}</p><p>{l.description}</p>{!l.mine&&<><Reputation item={l} en={en}/><Report item={l} kind="listing" run={run} en={en}/></>}
+ {l.exchange_terms&&<section className="bg-emerald-50 rounded-xl p-3 space-y-2">
+ <strong>{en?'Open to swaps':'Takasa açık'}</strong>
+ <p dir="auto">{l.exchange_terms}</p>
+ {!l.mine&&<details><summary>{en?'Propose a swap':'Takas öner'}</summary>
+ <form onSubmit={form('swap',l.id)} className="space-y-2">
+ <p className="text-xs">{en?'Discuss shipping and customs before agreeing. This sends a private message only.':'Anlaşmadan önce kargo ve gümrük koşullarını konuşun. Öneri yalnızca özel mesaj olarak gönderilir.'}</p>
+ <textarea name="proposal" className={input} required maxLength={1000} placeholder={en?'Your offer and shipping country':'Teklifin ve gönderim ülkesi'}/>
+ <button className={button}>{en?'Send proposal':'Öneriyi gönder'}</button>
+ </form></details>}
+ </section>}<button className={button} onClick={()=>run(l.mine?'close':'contact',{id:l.id})}>{l.mine?(en?'Close listing':'İlanı kapat'):(en?'Message seller':'Mesaj yaz')}</button></article>)}
  </>)}
  </>}
  </fieldset>

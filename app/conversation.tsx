@@ -1,0 +1,52 @@
+'use client'
+import {useState} from 'react'
+import {languages,Lang,phrases,phraseFor,translator,translateLocal} from '../lib/chat-language'
+
+export type Message={mine:boolean,message_body:string,message_id:string,sent_at:string}
+function Language({label,value,choose}:{label:string,value:Lang,choose:(l:Lang)=>void}){
+ return <label className="block min-w-0 text-sm">{label}
+   <select className="block w-full rounded-xl bg-white p-2 border text-slate-900" value={value} onChange={e=>choose(e.target.value as Lang)}>
+    {Object.entries(languages).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+   </select>
+ </label>
+}
+function Bubble({msg,en,source}:{msg:Message,en:boolean,source:Lang}){
+ const [result,setResult]=useState('')
+ const [status,setStatus]=useState<'idle'|'loading'|'failed'>('idle')
+ const text=msg.message_body
+ const target=en?'en':'tr'
+ const phrase=phraseFor(text)
+ const translated=phrase?phrase[target]:result
+ async function translate(){
+   setStatus('loading')
+   try{setResult(await translateLocal(text,source,target));setStatus('idle')}
+   catch{setStatus('failed')}
+ }
+ return <article className={'max-w-[92%] whitespace-pre-wrap break-words rounded-2xl p-3 text-sm '+(msg.mine?'ml-auto bg-emerald-800 text-white':'bg-white text-slate-900 border')}>
+   <div className="mb-1 text-xs opacity-80">{msg.mine?(en?'You':'Sen'):(en?'Other user':'Karşı taraf')} · {new Date(msg.sent_at).toLocaleString(target)}</div>
+   <p dir="auto">{text}</p>
+   {translated&&translated!==text&&<div className="mt-2 border-t pt-2"><small>{phrase?(en?'Quick phrase':'Hazır mesaj'):(en?'Machine translation':'Otomatik çeviri')}</small><p dir="auto">{translated}</p></div>}
+   {!msg.mine&&!phrase&&translator()&&source!==target&&!result&&<button className="mt-2 font-bold text-emerald-800 underline" disabled={status==='loading'} onClick={translate} type="button">{status==='loading'?'…':en?'Translate to English':'Türkçeye çevir'}</button>}
+   {status==='failed'&&<p role="alert">{en?'Translation unavailable. Check the source language.':'Çeviri yapılamadı. Kaynak dili kontrol et.'}</p>}
+ </article>
+}
+export default function Conversation({messages,en,send}:{messages:Message[],en:boolean,send:(body:string)=>Promise<boolean>}){
+ const [draft,write]=useState('')
+ const [peer,choose]=useState<Lang>(en?'tr':'en')
+ const lang=en?'en':'tr'
+ const phrase=phraseFor(draft)
+ return <section className="space-y-3">
+  <Language label={en?'Other person’s language':'Karşı tarafın dili'} value={peer} choose={choose}/>
+  <p className="text-xs text-slate-600">{translator()?(en?'On-device translation may download a language pack.':'Cihazda çeviri için dil paketi indirilebilir.'):(en?'This browser supports quick phrases only. Other messages stay in their original language.':'Bu tarayıcıda yalnızca hazır mesajlar çevrilir. Diğer mesajlar özgün dilinde kalır.')}</p>
+  <div className="space-y-2" role="log">{[...messages].reverse().map(msg=><Bubble key={msg.message_id+peer+lang} msg={msg} en={en} source={peer}/>)}</div>
+  <form className="space-y-2" onSubmit={async e=>{e.preventDefault();if(draft.trim()&&await send(draft.trim()))write('')}}>
+   <select className="w-full rounded-xl border bg-white p-3" value="" aria-label={en?'Quick phrase':'Hazır mesaj'} onChange={e=>{if(e.target.value)write(e.target.value)}}>
+    <option value="">{en?'Choose a quick phrase':'Hazır mesaj seç'}</option>
+    {phrases.map(row=><option value={row[peer]} key={row.en}>{row[lang]}</option>)}
+   </select>
+   {phrase&&<p className="text-sm">{phrase[lang]}</p>}
+   <textarea dir="auto" className="w-full rounded-xl border p-3 bg-white" value={draft} onChange={e=>write(e.target.value)} maxLength={2000} placeholder={en?'Message':'Mesajın'}/>
+   <button disabled={!draft.trim()} className="w-full rounded-xl bg-emerald-800 py-3 text-white font-bold disabled:opacity-50">{en?'Send':'Gönder'}</button>
+  </form>
+ </section>
+}
