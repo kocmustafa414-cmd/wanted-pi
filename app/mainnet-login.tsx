@@ -10,17 +10,20 @@ type SDK = {
   init(options:{version:string, sandbox:boolean}):void
   authenticate(scopes:string[], incomplete:()=>void):Promise<{accessToken:string}>
 }
-export default function MainnetLogin({services,en}:{services:string[],en:boolean}){
+export default function MainnetLogin({services,en,hero,language}:{language:React.ReactNode,hero:React.ReactNode,services:string[],en:boolean}){
   const [phase,setPhase]=useState('checking')
   const [name,setName]=useState('')
   const [error,setError]=useState('')
-  const [exists,setExists]=useState(false)
+  const [menu,setMenu]=useState(false)
+  const [created,setCreated]=useState(false)
+  const [page,open]=useState('')
+  useEffect(()=>{window.scrollTo(0,0)},[menu,page,phase])
   const token=useRef('')
   const [profession,setProfession]=useState('')
   const [saved,setSaved]=useState(false)
   const [writing,setWriting]=useState(false)
   function close(){
-    setExists(false)
+    setMenu(false);open('');setCreated(false)
     token.current=''
     setName('')
     setProfession('')
@@ -37,7 +40,7 @@ export default function MainnetLogin({services,en}:{services:string[],en:boolean
     try{
       const response=await fetch('/api/profile',{method:'POST',redirect:'error',cache:'no-store',
         headers:{Authorization:'Bearer '+token.current,'Content-Type':'application/json'},
-        body:JSON.stringify({action:'save',name:name.trim(),profession:profession.trim()})})
+        body:JSON.stringify({action:'profession',profession:profession.trim()})})
       if(response.status===401){
         close()
         setError((en?'Session expired. Sign in again.':'Pi oturumun sona erdi. Yeniden giriş yap.'))
@@ -45,8 +48,7 @@ export default function MainnetLogin({services,en}:{services:string[],en:boolean
       }
       if(!response.ok)throw Error()
       const data=await response.json()
-      if(data.name!==name.trim() || (data.profession||'')!==profession.trim())throw Error()
-      setExists(true)
+      if(data.username!==name || (data.profession||'')!==profession.trim())throw Error()
       setSaved(true)
     }catch{setError((en?'Save failed. Check your details and retry.':'Kayıt doğrulanamadı. Bilgilerini kontrol edip yeniden dene.'))}
     finally{setWriting(false)}
@@ -70,24 +72,33 @@ export default function MainnetLogin({services,en}:{services:string[],en:boolean
       if(!accessToken) throw Error()
       const response=await fetch('/api/profile',{method:'POST',redirect:'error',cache:'no-store',
         headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},
-        body:JSON.stringify({action:'view'})})
+        body:JSON.stringify({action:'login'})})
       if(!response.ok){
         setError(response.status===401?(en?'Unable to verify Pi session.':'Pi oturumu doğrulanamadı.'):(en?'Profile service unavailable.':'Profil servisine ulaşılamadı.'))
         setPhase('ready')
         return
       }
       const data=await response.json()
-      setExists(!!data.name)
+      if(!data.username)throw Error()
+      setCreated(data.created)
       token.current=accessToken
       setProfession(data.profession||'')
-      setName(data.name||'')
+      setName(data.username)
       setPhase('signed')
     }catch{
       setError((en?'Sign-in failed. Check your Pi Browser connection.':'Giriş tamamlanamadı. Pi Browser bağlantısını kontrol et.'))
       setPhase('ready')
     }
   }
-  return <div className="mt-4" aria-live="polite">
+  return <div className="mt-3 text-center" aria-live="polite">
+    <header className="mb-4 flex items-center gap-3">
+    {phase==='signed'&&<>
+      <button type="button" aria-label={en?'Menu':'Menü'} aria-expanded={menu} disabled={writing} onClick={()=>{setError('');setMenu(!menu)}} className="rounded-xl bg-white px-3 py-1 text-2xl text-emerald-900 shadow-sm">{menu?'×':'☰'}</button>
+      <strong className="truncate text-emerald-900">@{name}</strong>
+    </>}
+    {language}</header>
+    {!menu&&!page&&hero}
+    {phase==='signed'&&!menu&&!page&&created&&<p className="mt-3 text-sm text-emerald-800">@{name} {en?'registered successfully.':'kaydı oluşturuldu.'}</p>}
     {phase==='checking' && (en?'Checking connection…':'Bağlantı kontrol ediliyor…')}
     {phase==='closed' && 'Mainnet girişi henüz etkinleştirilmedi. / Sign-in is not yet available.'}
     {phase==='sdk' && <>{(en?'Loading Pi…':'Pi yükleniyor…')}<Script src="https://sdk.minepi.com/pi-sdk.js"
@@ -95,16 +106,10 @@ export default function MainnetLogin({services,en}:{services:string[],en:boolean
       onError={()=>setPhase('offline')}/></>}
     {phase==='offline' && <a className="underline" href="/">{(en?'Connection failed. Retry':'Bağlantı kurulamadı. Yeniden dene')}</a>}
     {error && <p role="alert">{error}</p>}
-    {(phase==='ready'||phase==='busy') && <button className="rounded-xl bg-emerald-800 px-5 py-3 text-white"
+    {(phase==='ready'||phase==='busy') && <button className="mt-5 w-full rounded-xl bg-emerald-800 px-5 py-3 text-white"
       disabled={phase==='busy'} onClick={login}>{phase==='busy'?(en?'Verifying…':'Doğrulanıyor…'):(en?'Sign in with Pi':'Pi ile giriş yap')}</button>}
-    {phase==='signed' && <form onSubmit={save} className="space-y-4 text-left">
-      <h2 className="font-bold text-lg">{(en?'My profile':'Profilim')}</h2>
-      <p>{(en?'Pi account verified. These details are private.':'Pi hesabın doğrulandı. Bu bilgiler yalnızca kendi profilinde görünür.')}</p>
+    {phase==='signed' && menu && <section className="space-y-3 rounded-3xl bg-white p-4 text-left shadow-sm"><details><summary className="cursor-pointer font-bold text-emerald-900">{en?"My profile":"Profilim"} · @{name}</summary><form onSubmit={save} className="space-y-4 text-left">
       <fieldset disabled={writing} className="space-y-3">
-        <label className="block">{(en?'Full name':'Ad soyad')}
-          <input className="block w-full rounded-xl border bg-white p-3" required maxLength={60}
-            autoComplete="name" value={name} onChange={e=>{setName(e.target.value);setSaved(false)}}/>
-        </label>
         <label className="block">{(en?'Profession (optional)':'Meslek (isteğe bağlı)')}
           <input className="block w-full rounded-xl border bg-white p-3" maxLength={80}
             value={profession} onChange={e=>{setProfession(e.target.value);setSaved(false)}}/>
@@ -112,12 +117,13 @@ export default function MainnetLogin({services,en}:{services:string[],en:boolean
         <button disabled={!name.trim()||saved} className="w-full rounded-xl bg-emerald-800 p-3 text-white disabled:opacity-60">
           {writing?(en?'Saving…':'Kaydediliyor…'):saved?(en?'Profile saved':'Profil kaydedildi'):(en?'Save profile':'Profili kaydet')}
         </button>
-        <button type="button" className="underline" onClick={close}>{(en?'Close profile':'Profili kapat')}</button>
       </fieldset>
-    </form>}
-    {phase==='signed' && exists && <Points en={en} token={token.current} logout={close}/>}
-    {phase==='signed' && exists && <Payments en={en} token={token.current} logout={close}/>}
-    {phase==='signed' && exists && <Moderation token={token.current} en={en}/>}
-    {phase==='signed' && exists && <Market en={en} services={services} token={token.current} logout={close}/>}
+    </form></details>
+    <Points en={en} token={token.current} logout={close}/>
+    <Payments en={en} token={token.current} logout={close}/>
+    <Moderation token={token.current} en={en}/>
+    <button className="underline" disabled={writing} onClick={close}>{en?'Sign out':'Çıkış yap'}</button>
+    </section>}
+    {phase==='signed' && <div hidden={menu}><Market page={page} open={key=>{setCreated(false);open(key)}} en={en} services={services} token={token.current} logout={close}/></div>}
   </div>
 }

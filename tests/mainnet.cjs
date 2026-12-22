@@ -29,7 +29,7 @@ new Function('exports','require',ts.transpile(fs.readFileSync('lib/mainnet-profi
  let calls=0
  async function mock(url,o){
   calls++
-  if(url==='https://api.minepi.com/v2/me')return Response.json({uid:o.headers.Authorization.slice(7)})
+  if(url==='https://api.minepi.com/v2/me')return Response.json({uid:o.headers.Authorization.slice(7),username:o.headers.Authorization==="Bearer missing"?undefined:"testuser"})
   assert.equal(url,'https://'+binding.project+'.supabase.co/rest/v1/rpc/wanted_mainnet_profile')
   assert(!o.headers.Authorization)
   return Response.json(await rpc(JSON.parse(o.body)))
@@ -48,6 +48,15 @@ new Function('exports','require',ts.transpile(fs.readFileSync('lib/mainnet-profi
  assert.equal((await send('Bearer x',{action:'save',name:' Updated ',profession:''})).status,200)
  assert.equal((await (await send('Bearer x')).json()).name,'Updated')
  assert.deepEqual(await (await send('Bearer y')).json(),{})
+ const login=async()=>await (await send('Bearer new',{action:'login'})).json()
+ assert.equal((await send('Bearer missing',{action:'login'})).status,401)
+ assert.equal((await send('Bearer new',{action:'login',name:'spoof'})).status,400)
+ assert.equal((await login()).created,true)
+ assert.equal((await (await send('Bearer new')).json()).name,'testuser')
+ await send('Bearer new',{action:'profession',profession:'Designer'})
+ assert.deepEqual(await login(),{created:false,username:'testuser',profession:'Designer'})
+ assert.equal((await (await send('Bearer x',{action:'login'})).json()).username,'testuser')
+ assert.equal((await (await send('Bearer x')).json()).name,'Updated')
  await db.exec('reset role')
  await rpc({subject:A,profile_name:'QA1'});await rpc({subject:B,profile_name:'QA2'})
  const id=(await db.query("insert into wanted_mainnet.requests(buyer,title) values($1,'Test') returning id",[A])).rows[0].id

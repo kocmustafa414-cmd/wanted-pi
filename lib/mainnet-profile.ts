@@ -45,7 +45,9 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
    !['fraud','abuse','spam','unsafe','other'].includes(body.reason)||
    typeof body.details!=='string'||!body.details.trim()||body.details.length>1000))return reply(400)
   if(body.action==='chat'&&body.content!=null&&(typeof body.content!=='string'||!body.content.trim()||body.content.length>2000))return reply(400)
- }else if(!body||!['view','save'].includes(body.action)||Object.keys(body).some(k=>!['action','name','profession'].includes(k)))return reply(400)
+ }else if(!body||!['view','save','login','profession'].includes(body.action)||Object.keys(body).some(k=>!['action','name','profession'].includes(k)))return reply(400)
+ const piProfile=!market&&(body.action==='login'||body.action==='profession')
+ if(piProfile&&('name' in body||(body.action==='profession'&&(typeof body.profession!=='string'||body.profession.length>80||/[\u0000-\u001f]/.test(body.profession)))))return reply(400)
  const edit=body.action==='save'
  if(edit&&(![body.name,body.profession].every(v=>typeof v==='string'&&!/[\u0000-\u001f]/.test(v))||
     !body.name.trim()||body.name.length>60||body.profession.length>80))return reply(400)
@@ -53,9 +55,27 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
  try{
   const me=await send('https://api.minepi.com/v2/me',{...opts,headers:{Authorization:authorization},signal:AbortSignal.timeout(7000)})
   if(!me.ok)return reply(me.status===401||me.status===403?401:503)
-  const {uid}=await me.json()
+  const {uid,username}=await me.json()
   if(typeof uid!=='string'||!uid.trim()||uid.length>128)return reply(401)
   const subject=createHmac('sha256',Buffer.from(salt,'hex')).update(JSON.stringify(['wanted-mainnet',binding.appId,uid])).digest('hex')
+  if(piProfile){
+   if(typeof username!=='string'||!username.trim()||username.length>60||/\s/.test(username))return reply(401)
+   async function profile(profile_name:string|null,job_title:string|null){
+    const res=await send('https://'+binding!.project+'.supabase.co/rest/v1/rpc/wanted_mainnet_profile',{
+     ...opts,method:'POST',signal:AbortSignal.timeout(7000),headers:{apikey:key!,'Content-Type':'application/json'},
+     body:JSON.stringify({subject,profile_name,job_title})
+    })
+    if(!res.ok)throw Error()
+    return res.json()
+   }
+   let current=await profile(null,null)
+   const created=!current.name
+   if(created||body.action==='profession'){
+    current=await profile(current.name||username,body.action==='profession'?body.profession.trim():'')
+    if(!current.name)return reply(503)
+   }
+   return reply(200,{username,created,profession:current.profession})
+  }
   const chat=market&&body.action==='chat'
   const history=market&&body.action==='history'
   const moderation=market&&['access','queue','moderate'].includes(body.action)

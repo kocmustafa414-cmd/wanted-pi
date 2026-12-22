@@ -17,15 +17,17 @@ type Board={requests:Row[],offers:Row[],threads:Row[],listings:Row[]}
 const input='w-full p-3 border border-slate-300 rounded-xl bg-white text-slate-900'
 const button='rounded-xl bg-emerald-800 text-white px-4 py-3 font-semibold disabled:opacity-50'
 const card='rounded-2xl border border-slate-200 bg-white p-4 space-y-3 break-words'
-export default function Market({services,token,logout,en}:{en:boolean,services:string[],token:string,logout:()=>void}){
+export default function Market({services,token,logout,en,page,open}:{page:string,open:(key:string)=>void,en:boolean,services:string[],token:string,logout:()=>void}){
  const categories=categoriesFor(en)
+ const hints=en?['Post a request and compare quotes','Find work and send quotes','Location, zoning and parcel details','Rooms, floor and area','Monthly rent and furnishings','Make, model and mileage','Phones, computers and accessories','Browse every category','Your conversations']:['Talep oluştur, teklifleri karşılaştır','İş bul, teklif ver','Konum, imar ve parsel bilgileri','Oda sayısı, kat ve metrekare','Aylık kira ve eşya durumu','Marka, model ve kilometre','Telefon, bilgisayar ve aksesuar','Tüm kategorilerde ara','Görüşmelerini aç']
+ const colors=['#fff7ed','#ecfdf5','#f0fdf4','#eff6ff','#fff7ed','#f5f3ff','#ecfeff','#ecfdf5','#eff6ff']
  const lang=en?'en':'tr'
  const [area,setArea]=useState<Region>(everywhere)
  const [place,setPlace]=useState<Region>({...everywhere,mode:'local'})
  const [applied,apply]=useState<Region>(everywhere)
  const areaText=(r:Region)=>r.mode==='remote'?(en?'Remote · Worldwide':'Uzaktan · Dünya çapında'):[r.city,regionName(r.country,lang)].filter(Boolean).join(', ')
  const [swapOnly,swapFilter]=useState(false)
- const [page,open]=useState('')
+
  const [board,set]=useState<Board>()
  const [busy,wait]=useState(false)
  const [note,say]=useState('')
@@ -92,17 +94,17 @@ export default function Market({services,token,logout,en}:{en:boolean,services:s
  const current=board?.threads.find(t=>t.id===thread)
  const buyer=page==='buyer'
  return <fieldset disabled={busy} className="mt-5 space-y-3 text-left min-w-0">
- {!page?categories.map(([key,label,Icon])=><button key={key} className={card+' w-full flex items-center gap-3 font-semibold'} onClick={()=>{open(key);swapFilter(false);set(undefined);filter('');setArea(everywhere);apply(everywhere);setPlace({...everywhere,mode:'local'});run('browse',{},everywhere,key)}}><Icon className="text-emerald-700"/>{label}<span className="ml-auto">›</span></button>):<>
+ {!page?categories.map(([key,label,Icon],i)=><button key={key} style={{backgroundImage:'linear-gradient(115deg,'+colors[i]+',white)'}} className="min-h-28 rounded-3xl border border-slate-200 shadow-sm w-full flex items-center gap-3 p-4 text-left" onClick={()=>{open(key);swapFilter(false);set(undefined);filter('');setArea(everywhere);apply(everywhere);setPlace({...everywhere,mode:'local'});run('browse',{},everywhere,key)}}><span className="rounded-2xl bg-white p-3 shadow-sm"><Icon className="text-emerald-700"/></span><span><strong className="block text-lg font-bold">{label}</strong><span className="text-sm text-slate-600">{hints[i]}</span></span><span className="ml-auto">›</span></button>):<>
  <div className="flex justify-between"><button onClick={()=>{open('');select('');say('')}}>{(en?'← Menu':'← Menü')}</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>{(en?'Refresh':'Yenile')}</button></div>
  <h2 className="text-xl font-bold">{categories.find(c=>c[0]===page)?.[1]}</h2>
  {busy&&<p>{(en?'Working…':'İşleniyor…')}</p>}{note&&<p role="status">{note}</p>}
- {board&&page!=='threads'&&page!=='buyer'&&<div className={card}>
+ {board&&page!=='threads'&&page!=='buyer'&&<details className={card}><summary className="cursor-pointer font-semibold text-emerald-800">{en?'Filters':'Filtreler'}</summary>
  <Regions lang={lang} value={area} change={setArea} goods={page!=='provider'}/>
  {page!=='provider'&&<label className="flex gap-2"><input type="checkbox" checked={swapOnly} onChange={e=>swapFilter(e.target.checked)}/>{en?'Open to swaps only':'Sadece takasa açık ilanlar'}</label>}
  <button className={button} onClick={()=>run('browse',{},area)}>{en?'Apply filters':'Filtrele'}</button>
  <button className="ml-3" onClick={()=>{setArea(everywhere);filter('');swapFilter(false);run('browse',{},everywhere,page,false)}}>{en?'Reset':'Temizle'}</button>
  <p className="text-sm">{areaText(applied)||(applied.mode==='local'?(en?'Local':'Yerel'):(en?'All regions':'Tüm bölgeler'))}</p>
- </div>}
+ </details>}
  {board&&(page==='threads'?thread?<>
  <button onClick={()=>select('')}>{(en?'← Conversations':'← Görüşmeler')}</button>
  <h3>{board.threads.find(t=>t.id===thread)?.title}</h3>

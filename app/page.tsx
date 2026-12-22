@@ -501,20 +501,14 @@ export default function AppPage(){
   useEffect(()=>{document.documentElement.lang=lang},[lang])
   const en=lang==='en'
 
-  return <main className="mx-auto max-w-md p-5 text-slate-950">
-    <div className="flex justify-end"><button className="rounded-full bg-white border px-4 py-2 font-bold text-emerald-800" onClick={()=>{
+  return <main className="min-h-screen bg-gradient-to-b from-emerald-50 via-white to-slate-100 text-slate-950"><div className="mx-auto max-w-md p-4">
+    <MainnetLogin language={<button className="ml-auto shrink-0 rounded-full bg-white border border-emerald-100 px-4 py-2 font-bold text-emerald-800" onClick={()=>{
       const next=en?'tr':'en'
       setLang(next)
       try{localStorage.setItem('wanted.mainnet.lang',next)}catch{}
-    }}>{en?'Türkçe':'English'}</button></div>
-    <LandingWantedCenter en={en}/>
-    <section className="mt-6 rounded-3xl bg-emerald-50 p-5 text-center">
-      <h1 className="text-xl font-bold">{en?'Mainnet preview':'Mainnet hazırlık sürümü'}</h1>
-      <MainnetLogin en={en} services={Array.from(new Set(allServices.map(s=>s.title)))}/>
-      <p className="mt-3">Gerçek Pi ödemeleri kapalı.</p>
-      <p lang="en">Payments are disabled.</p>
-      <nav className="mt-4 flex justify-center gap-4 underline"><a href={en?"/privacy#en":"/privacy"}>{en?"Privacy":"Gizlilik"}</a><a href={en?"/terms#en":"/terms"}>{en?"Terms":"Koşullar"}</a></nav>
-    </section>
+    }}>{en?'Türkçe':'English'}</button>} hero={<LandingWantedCenter en={en}/>} en={en} services={Array.from(new Set(allServices.map(s=>s.title)))}/>
+    <nav className="mt-4 flex justify-center gap-4 underline"><a href={en?"/privacy#en":"/privacy"}>{en?"Privacy":"Gizlilik"}</a><a href={en?"/terms#en":"/terms"}>{en?"Terms":"Koşullar"}</a></nav>
+    </div>
   </main>
 }
 
