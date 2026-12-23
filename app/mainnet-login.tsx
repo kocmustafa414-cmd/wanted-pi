@@ -1,5 +1,6 @@
 'use client'
 import {UserRound,Share2,LogOut} from 'lucide-react'
+import Guide from './guide'
 import Moderation from './moderation'
 import Payments from './payments'
 import Points from './points'
@@ -132,6 +133,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     </form></details>
     <Points en={en} token={token.current} logout={close}/>
     <Payments en={en} token={token.current} logout={close}/>
+    <Guide en={en}/>
     <Moderation token={token.current} en={en}/>
     <button className="flex items-center gap-3 p-2 font-semibold text-emerald-800" onClick={share}><Share2 size={19}/>{en?'Invite a friend':'Arkadaşına tavsiye et'}</button>
     {shareNote&&<p className="break-all select-all text-sm" role="status">{shareNote}</p>}

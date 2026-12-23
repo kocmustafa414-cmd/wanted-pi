@@ -4,7 +4,7 @@ import Conversation,{Message} from './conversation'
 import {serviceNames} from './services-en'
 import {Regions,regionName,everywhere,type Region} from './regions'
 import {useState} from 'react'
-import {ChevronRight,Search, Briefcase, Map, Building2, Home, Car, Laptop, LayoutGrid, MessagesSquare} from 'lucide-react'
+import {ClipboardList,ChevronRight,Search, Briefcase, Map, Building2, Home, Car, Laptop, LayoutGrid, MessagesSquare} from 'lucide-react'
 
 const categoriesFor=(en:boolean)=>[
  ['buyer',en?'Request a service':'Hizmet Al',Search],['provider',en?'Offer services':'Hizmet Ver',Briefcase],
@@ -17,7 +17,11 @@ type Board={requests:Row[],offers:Row[],threads:Row[],listings:Row[]}
 const input='w-full p-3 border border-slate-300 rounded-xl bg-white text-slate-900'
 const button='rounded-xl bg-emerald-800 text-white px-4 py-3 font-semibold disabled:opacity-50'
 const card='rounded-2xl border border-slate-200 bg-white p-4 space-y-3 break-words'
-export default function Market({menu,locked,back,services,token,logout,en,page,open}:{menu:boolean,locked:boolean,back:()=>void,page:string,open:(key:string)=>void,en:boolean,services:string[],token:string,logout:()=>void}){
+export default function Market({menu,locked,back,services,token,logout,en,page:screen,open}:{menu:boolean,locked:boolean,back:()=>void,page:string,open:(key:string)=>void,en:boolean,services:string[],token:string,logout:()=>void}){
+ const personal=screen==='activity'
+ const [tab,setTab]=useState('all')
+ const page=personal?tab:screen
+ const tabs=[['all',en?'My listings':'İlanlarım'],['buyer',en?'My requests':'Taleplerim'],['provider',en?'My quotes':'Tekliflerim']]
  const categories=categoriesFor(en)
  const hints=en?['Post a request and compare quotes','Find work and send quotes','Location, zoning and parcel details','Rooms, floor and area','Monthly rent and furnishings','Make, model and mileage','Phones, computers and accessories','Browse every category','Your conversations']:['Talep oluştur, teklifleri karşılaştır','İş bul, teklif ver','Konum, imar ve parsel bilgileri','Oda sayısı, kat ve metrekare','Aylık kira ve eşya durumu','Marka, model ve kilometre','Telefon, bilgisayar ve aksesuar','Tüm kategorilerde ara','Görüşmelerini aç']
  const colors=['#fff7ed','#ecfdf5','#f0fdf4','#eff6ff','#fff7ed','#f5f3ff','#ecfeff','#ecfdf5','#eff6ff']
@@ -36,7 +40,7 @@ export default function Market({menu,locked,back,services,token,logout,en,page,o
  const [search,filter]=useState('')
  const [service,choose]=useState('')
  function navigate(key:string){
-  choose('')
+  setTab('all');choose('')
   select('');show([]);say('')
   if(!key){open('');return}
   open(key);swapFilter(false);set(undefined);filter('');setArea(everywhere);apply(everywhere);setPlace({...everywhere,mode:'local'});run('browse',{},everywhere,key)
@@ -97,7 +101,7 @@ export default function Market({menu,locked,back,services,token,logout,en,page,o
    return en&&detail.length&&Object.prototype.hasOwnProperty.call(serviceNames,key)?[serviceNames[key],...detail].join(' · '):title
  }
  const price=<input className={input} name="price" required inputMode="decimal" placeholder={(en?'Amount (Pi)':'Tutar (Pi)')} aria-label={(en?'Pi amount':'Pi tutarı')}/>
- const listings=board?.listings.filter(l=>(page==='all'||l.category===page)&&[l.title,l.location,l.description].join(' ').toLocaleLowerCase(lang).includes(search.toLocaleLowerCase(lang)))
+ const listings=board?.listings.filter(l=>(!personal||l.mine)&&(page==='all'||l.category===page)&&[l.title,l.location,l.description].join(' ').toLocaleLowerCase(lang).includes(search.toLocaleLowerCase(lang)))
  const current=board?.threads.find(t=>t.id===thread)
  const buyer=page==='buyer'
  const labelFor=(key:string)=>en?serviceNames[key]||key:key
@@ -112,6 +116,7 @@ export default function Market({menu,locked,back,services,token,logout,en,page,o
   ['buyer',categories[0][1],Search,hints[0],'bg-amber-50 text-amber-800'],
   ['provider',categories[1][1],Briefcase,hints[1],'bg-emerald-50 text-emerald-800'],
   ['all',categories[7][1],LayoutGrid,hints[7],'bg-indigo-50 text-indigo-700'],
+  ['activity',en?'My activity':'İşlemlerim',ClipboardList,en?'Listings, requests and quotes':'İlanlarım, taleplerim ve tekliflerim','bg-violet-50 text-violet-800'],
   ['threads',categories[8][1],MessagesSquare,hints[8],'bg-sky-50 text-sky-700']
  ] as const
  return <>
@@ -126,12 +131,13 @@ export default function Market({menu,locked,back,services,token,logout,en,page,o
  <div hidden={menu}><fieldset key={page} disabled={busy} className="wanted-slide mt-5 space-y-3 text-left min-w-0">
  {!page?categories.map(([key,label,Icon],i)=><button key={key} style={{backgroundImage:'linear-gradient(115deg,'+colors[i]+',white)'}} className="min-h-28 rounded-3xl border border-slate-200 shadow-sm w-full flex items-center gap-3 p-4 text-left" onClick={()=>{navigate(key)}}><span className="rounded-2xl bg-white p-3 shadow-sm"><Icon className="text-emerald-700"/></span><span><strong className="block text-lg font-bold">{label}</strong><span className="text-sm text-slate-600">{hints[i]}</span></span><span className="ml-auto">›</span></button>):<>
  <div className="flex justify-between"><button onClick={back}>{(en?'← Menu':'← Menü')}</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>{(en?'Refresh':'Yenile')}</button></div>
- <h2 className="text-xl font-bold">{categories.find(c=>c[0]===page)?.[1]}</h2>
- {categories.slice(2,8).some(([key])=>page===key)&&<nav className="flex gap-2 overflow-x-auto pb-2" aria-label={en?'Categories':'Kategoriler'}>
+ <h2 className="text-xl font-bold">{personal?(en?'My activity':'İşlemlerim'):categories.find(c=>c[0]===page)?.[1]}</h2>
+ {personal&&<nav className="flex flex-wrap gap-1">{tabs.map(([key,title])=><button className="rounded-xl bg-white px-2 py-3 text-sm font-semibold aria-pressed:bg-emerald-800 aria-pressed:text-white" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);filter('');say('')}}>{title}</button>)}</nav>}
+ {!personal&&categories.slice(2,8).some(([key])=>page===key)&&<nav className="flex gap-2 overflow-x-auto pb-2" aria-label={en?'Categories':'Kategoriler'}>
  {categories.slice(2,8).map(([key,label])=><button key={key} disabled={page===key} aria-current={page===key?'page':undefined} className="shrink-0 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold disabled:border-emerald-700 disabled:bg-emerald-50 disabled:text-emerald-800" onClick={()=>navigate(key)}>{label}</button>)}
  </nav>}
  {busy&&<p>{(en?'Working…':'İşleniyor…')}</p>}{note&&<p role="status">{note}</p>}
- {board&&page!=='threads'&&page!=='buyer'&&<details className={card}><summary className="cursor-pointer font-semibold text-emerald-800">{en?'Filters':'Filtreler'}</summary>
+ {board&&!personal&&page!=='threads'&&page!=='buyer'&&<details className={card}><summary className="cursor-pointer font-semibold text-emerald-800">{en?'Filters':'Filtreler'}</summary>
  <Regions lang={lang} value={area} change={setArea} goods={page!=='provider'}/>
  {page!=='provider'&&<label className="flex gap-2"><input type="checkbox" checked={swapOnly} onChange={e=>swapFilter(e.target.checked)}/>{en?'Open to swaps only':'Sadece takasa açık ilanlar'}</label>}
  <button className={button} onClick={()=>run('browse',{},area)}>{en?'Apply filters':'Filtrele'}</button>
@@ -145,7 +151,7 @@ export default function Market({menu,locked,back,services,token,logout,en,page,o
  <Conversation key={thread} messages={messages} en={en} send={content=>run("chat",{id:thread,content})}/>
  </>:board.threads.length?board.threads.map(t=><button className={card+' w-full'} key={t.id} onClick={()=>run('chat',{id:t.id})}>{localTitle(t.title)} ›</button>):<p>{(en?'No conversations yet.':'Henüz görüşmen yok.')}</p>
  :buyer||page==='provider'?<>
- <div className={card}>
+ {!personal&&<div className={card}>
  {service?<div className="flex items-center justify-between gap-2"><strong>{labelFor(service)}</strong><button className="text-emerald-800 underline" onClick={()=>choose('')}>{en?'Change':'Değiştir'}</button></div>:<>
  <input type="search" className={input} value={search} onChange={e=>filter(e.target.value)} placeholder={en?'Search services or professions':'Hizmet veya meslek ara'} aria-label={en?'Search services':'Hizmet ara'}/>
  <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
@@ -153,17 +159,20 @@ export default function Market({menu,locked,back,services,token,logout,en,page,o
  <span className="rounded-xl bg-emerald-50 p-2 text-emerald-800">{buyer?<Search size={18}/>:<Briefcase size={18}/>}</span>{labelFor(key)}<span className="ml-auto">›</span></button>)}
  {!options.length&&<p>{en?'No matching services':'Eşleşen hizmet yok'}</p>}
  </div></>}
- </div>
- {buyer?service&&<form className={card} onSubmit={form('request')}>
+ </div>}
+ {!personal&&(buyer?service&&<form className={card} onSubmit={form('request')}>
  <Regions lang={lang} value={place} change={setPlace} posting/>
  <input type="hidden" name="service" value={service}/>
  <input className={input} name="title" required maxLength={60} placeholder={(en?'Describe your needs':'İhtiyacını açıkla')}/>
  <small>{(en?'Visible to members. Omit contact details.':'Talep üyelere görünür. İletişim bilgisi ekleme.')}</small>
- <button className={button}>{(en?'Post request':'Talep oluştur')}</button></form>:<p>{(en?'Save your profession before quoting.':'Teklif için mesleğini profiline kaydet.')}</p>}
+ <button className={button}>{(en?'Post request':'Talep oluştur')}</button></form>:<p>{(en?'Save your profession before quoting.':'Teklif için mesleğini profiline kaydet.')}</p>)}
+ {(!personal||buyer)&&<>
  <h3 className="font-bold">{buyer?(en?'My open requests':'Açık taleplerim'):(en?'Open requests':'Açık talep pazarı')}</h3>
  {!requests.length&&<p>{(en?'No open requests.':'Açık talep yok.')}</p>}
  {requests.map(r=><article key={r.id} className={card}><p className="text-emerald-800 font-semibold">{areaText(r)}</p>{localTitle(r.title)}{!buyer&&<><Reputation item={r} en={en}/><Report item={r} kind="request" run={run} en={en}/></>}
  {!buyer&&<form onSubmit={form('offer',r.id)}>{price}<button className={button}>{(en?'Send quote':'Teklif ver')}</button></form>}</article>)}
+ </>}
+ {personal&&!board.offers.some(o=>o.mine===buyer)&&<p>{en?'No quotes yet.':'Henüz teklif yok.'}</p>}
  <h3 className="font-bold">{buyer?(en?'Received quotes':'Gelen teklifler'):(en?'My quotes':'Tekliflerim')}</h3>
  {board.offers.filter(o=>o.mine===buyer).map(o=><article key={o.id} className={card}><p>{localTitle(o.title)} · {o.price} Pi</p><Reputation item={o} en={en}/><Report item={o} kind="offer" run={run} en={en}/>
  {o.accepted?(en?'Selected · Open Messages':'Seçildi · Mesajlar bölümüne git'):o.closed?(en?'Request closed':'Talep kapandı'):buyer?<button className={button} onClick={()=>run('accept',{id:o.id})}>{(en?'Select quote and start chat':'Teklifi seç ve sohbet başlat')}</button>:(en?'Awaiting reply':'Yanıt bekliyor')}</article>)}
