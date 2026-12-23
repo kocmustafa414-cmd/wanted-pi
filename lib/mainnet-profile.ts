@@ -38,8 +38,11 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
  if(market){
   if(!body||typeof body.action!=='string'||!['gallery','photos','archive','access','queue','moderate','history','points','claim','finish','review','report','browse','request','offer','accept','publish','close','contact','swap','chat'].includes(body.action))return reply(400)
   if(['gallery','photos','moderate','finish','review','report','offer','accept','contact','swap','close','chat'].includes(body.action)&&!(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.id)))return reply(400)
-  if(body.images!==undefined||body.action==='photos'){
-   if(!['publish','photos'].includes(body.action)||!Array.isArray(body.images)||body.images.length>3||
+  const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v)
+  if(body.action==='gallery'&&(!Number.isSafeInteger(body.position)||body.position<0))return reply(400)
+  if(body.action==='photos'&&!(body.remove!==undefined?uuid(body.remove)&&body.images===undefined:uuid(body.photo)&&body.images?.length===1))return reply(400)
+  if(body.images!==undefined){
+   if(!['publish','photos'].includes(body.action)||!Array.isArray(body.images)||body.images.length>1||
       body.images.some((v:unknown)=>typeof v!=='string'||v.length>200000||!v.startsWith('/9j/')||!/^[A-Za-z0-9+/]+=*$/.test(v)))return reply(400)
    if(JSON.stringify({...body,images:[]}).length>20000)return reply(413)
   }else if(size>20000)return reply(413)

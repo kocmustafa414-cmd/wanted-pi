@@ -9,15 +9,21 @@ async function test(){
  const item=(await call('a',{action:'publish',title:'Test',description:'Test',category:'rent',city:'Berlin',country:'DE',mode:'local',price:'3',images})).listings[0]
  assert(item.has_photos)
  const id=item.id
- const read=()=>call('b',{action:'gallery',id})
- assert.deepEqual(await read(),images)
- await assert.rejects(call('b',{action:'photos',id,images:[]}),{code:'42501'})
- await assert.rejects(call('a',{action:'photos',id,images:Array(4).fill(images[0])}))
- await call('a',{action:'photos',id,images:[]})
- assert.deepEqual(await read(),[])
- await call('a',{action:'photos',id,images})
+ const read=(position=0)=>call('b',{action:'gallery',id,position})
+ assert.deepEqual((await read()).photo.data,images[0])
+ const first=(await read()).photo.id
+ await assert.rejects(call('b',{action:'photos',id,remove:first}),{code:'42501'})
+ for(let i=1;i<=15;i++){
+  const photo='00000000-0000-4000-8000-'+String(i).padStart(12,'0')
+  await call('a',{action:'photos',id,images,photo})
+  await call('a',{action:'photos',id,images,photo})
+  assert.equal((await read(i)).photo.id,photo)
+ }
+ assert.equal((await read()).count,16)
+ await call('a',{action:'photos',id,remove:first})
+ assert.equal((await read()).count,15)
  await call('a',{action:'close',id})
- assert.deepEqual(await read(),[])
+ assert.equal(await read(),null)
  console.log('PASS gallery publication, ownership, removal, closure')
 }
 test().catch(e=>{console.error(e.message,e.where);process.exitCode=1}).finally(()=>db.close())

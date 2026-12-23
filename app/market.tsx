@@ -1,5 +1,5 @@
 'use client'
-import {Picker,Gallery} from './photos'
+import {Picker,Gallery,queuePhotos,upload,type Batch} from './photos'
 import {Report,Reputation,JobStatus} from './trust'
 import Conversation,{Message} from './conversation'
 import {serviceNames} from './services-en'
@@ -39,6 +39,13 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
  const [thread,select]=useState('')
  const [messages,show]=useState<Message[]>([])
  const [search,filter]=useState('')
+ const [pending,resume]=useState<Batch|null>(null)
+ const [remaining,progress]=useState(0)
+ async function retryUpload(){
+  if(!pending)return
+  wait(true)
+  try{resume(await upload(token,pending,progress))}finally{progress(0);wait(false)}
+ }
  const [images,setImages]=useState<string[]>([])
  const [processing,processPhoto]=useState(false)
  const [service,choose]=useState('')
@@ -52,6 +59,7 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
   if(busy)return false
   wait(true);say('')
   try{
+   const files=action==='publish'?queuePhotos(images.slice(1)):[]
    const r=await fetch('/api/market',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({...fields,action,filters:{...scope,swap:swap&&section===page?'yes':'',category:['land','rent','sale','vehicle','electronics'].includes(section)?section:''}})})
    if(r.status===401){logout();return false}
    if(!r.ok){
@@ -63,6 +71,10 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
     return false
    }
    const data=await r.json()
+   if(files.length){
+    try{resume(await upload(token,{id:data.published_id,files},progress))}
+    finally{progress(0)}
+   }
    if(action==='chat'){
     show(data);select(String(fields.id))
     if(!fields.content){
@@ -93,7 +105,7 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
    }
    if(action==='request')values.title=values.service+' · '+values.title
    const posting=action==='publish'||action==='request'
-   if(await run(action,{...values,...(action==='publish'?{images}:{}),...(id?{id}:{})},posting?everywhere:applied)){
+   if(await run(action,{...values,...(action==='publish'?{images:images.slice(0,1)}:{}),...(id?{id}:{})},posting?everywhere:applied)){
     el.reset()
     if(posting){setImages([]);choose('');setArea(everywhere);filter('');say(en?'Published':'Yayımlandı')}
    }
@@ -132,6 +144,8 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
  </button>)}
  </nav>}
  <div hidden={menu}><fieldset key={page} disabled={busy} className="wanted-slide mt-5 space-y-3 text-left min-w-0">
+ {remaining>0&&<p role="status">{en?'Photos remaining':'Kalan fotoğraf'} · {remaining}</p>}
+ {pending&&!busy&&<div role="alert">{en?'Listing published. Upload interrupted.':'İlan yayımlandı. Yükleme durdu.'} <button className={button} onClick={retryUpload}>{en?'Resume':'Devam et'} ({pending.files.length})</button> <button onClick={()=>resume(null)}>{en?'Cancel remaining':'Kalanları iptal et'}</button></div>}
  {!page?categories.map(([key,label,Icon],i)=><button key={key} style={{backgroundImage:'linear-gradient(115deg,'+colors[i]+',white)'}} className="min-h-28 rounded-3xl border border-slate-200 shadow-sm w-full flex items-center gap-3 p-4 text-left" onClick={()=>{navigate(key)}}><span className="rounded-2xl bg-white p-3 shadow-sm"><Icon className="text-emerald-700"/></span><span><strong className="block text-lg font-bold">{label}</strong><span className="text-sm text-slate-600">{hints[i]}</span></span><span className="ml-auto">›</span></button>):<>
  <div className="flex justify-between"><button onClick={back}>{(en?'← Menu':'← Menü')}</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>{(en?'Refresh':'Yenile')}</button></div>
  <h2 className="text-xl font-bold">{personal?(en?'My activity':'İşlemlerim'):categories.find(c=>c[0]===page)?.[1]}</h2>
@@ -189,9 +203,9 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
  <input className={input} name="exchange" maxLength={300} placeholder={en?'Item or service, delivery area':'Ürün veya hizmet, teslim bölgesi'}/></label>
  <Picker en={en} images={images} change={setImages} onBusy={processPhoto}/>
  <textarea name="description" className={input} required maxLength={4000} placeholder={(en?'Description':'Açıklama')}/>{price}
- <p>{(en?'Visible to members. Omit private details.':'Üyelere görünür. Kişisel bilgi ekleme.')}</p><button disabled={processing} className={button}>{(en?'Publish listing':'İlanı yayımla')}</button></form></details>}
+ <p>{(en?'Visible to members. Omit private details.':'Üyelere görünür. Kişisel bilgi ekleme.')}</p><button disabled={processing||!!pending} className={button}>{(en?'Publish listing':'İlanı yayımla')}</button></form></details>}
  {!listings?.length&&<p>{(en?'No matching listings.':'Eşleşen ilan yok.')}</p>}
- {listings?.map(l=><article className={card} key={l.id}>{(l.has_photos||l.mine)&&<Gallery id={l.id} title={l.title} en={en} mine={l.mine} has={!!l.has_photos} token={token} save={images=>run('photos',{id:l.id,images})}/>}<strong>{l.title} · {l.price} Pi</strong><p>{areaText(l)||l.location}</p><p>{l.description}</p>{!l.mine&&<><Reputation item={l} en={en}/><Report item={l} kind="listing" run={run} en={en}/></>}
+ {listings?.map(l=><article className={card} key={l.id}>{(l.has_photos||l.mine)&&<Gallery id={l.id} title={l.title} en={en} mine={l.mine} has={!!l.has_photos} token={token} refresh={()=>{void run('browse')}}/>}<strong>{l.title} · {l.price} Pi</strong><p>{areaText(l)||l.location}</p><p>{l.description}</p>{!l.mine&&<><Reputation item={l} en={en}/><Report item={l} kind="listing" run={run} en={en}/></>}
  {l.exchange_terms&&<section className="bg-emerald-50 rounded-xl p-3 space-y-2">
  <strong>{en?'Open to swaps':'Takasa açık'}</strong>
  <p dir="auto">{l.exchange_terms}</p>
