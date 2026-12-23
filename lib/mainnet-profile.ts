@@ -33,11 +33,16 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
  if(!/^Bearer [^\s,]{1,4096}$/.test(authorization))return reply(401)
  if(req.method!=='POST')return reply(405)
  const size=Number(req.headers.get('content-length'))
- if(!Number.isInteger(size)||size<1||size>(market?20000:1024))return reply(413)
+ if(!Number.isInteger(size)||size<1||size>(market?650000:1024))return reply(413)
  const body=await req.json().catch(()=>null)
  if(market){
-  if(!body||typeof body.action!=='string'||!['archive','access','queue','moderate','history','points','claim','finish','review','report','browse','request','offer','accept','publish','close','contact','swap','chat'].includes(body.action))return reply(400)
-  if(['moderate','finish','review','report','offer','accept','contact','swap','close','chat'].includes(body.action)&&!(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.id)))return reply(400)
+  if(!body||typeof body.action!=='string'||!['gallery','photos','archive','access','queue','moderate','history','points','claim','finish','review','report','browse','request','offer','accept','publish','close','contact','swap','chat'].includes(body.action))return reply(400)
+  if(['gallery','photos','moderate','finish','review','report','offer','accept','contact','swap','close','chat'].includes(body.action)&&!(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.id)))return reply(400)
+  if(body.images!==undefined||body.action==='photos'){
+   if(!['publish','photos'].includes(body.action)||!Array.isArray(body.images)||body.images.length>3||
+      body.images.some((v:unknown)=>typeof v!=='string'||v.length>200000||!v.startsWith('/9j/')||!/^[A-Za-z0-9+/]+=*$/.test(v)))return reply(400)
+   if(JSON.stringify({...body,images:[]}).length>20000)return reply(413)
+  }else if(size>20000)return reply(413)
   if(['offer','publish'].includes(body.action)&&(typeof body.price!=='string'||!/^\d{1,8}(\.\d{1,7})?$/.test(body.price)||Number(body.price)<=0))return reply(400)
   if(body.action==='claim'&&(typeof body.task!=='string'||!['buyer','provider','land','sale','rent','vehicle','electronics'].includes(body.task)))return reply(400)
   if(body.action==='review'&&(!/^[1-5]$/.test(body.stars)||typeof body.stars!=='string'))return reply(400)
@@ -75,6 +80,20 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
     if(!current.name)return reply(503)
    }
    return reply(200,{username,created,profession:current.profession})
+  }
+  if(market&&body.images?.length){
+   try{
+    const sharp=require('sharp')
+    for(let i=0;i<body.images.length;i++){
+     const data=Buffer.from(body.images[i],'base64')
+     const image=sharp(data,{limitInputPixels:2000000,failOn:'warning'})
+     if((await image.metadata()).format!=='jpeg')return reply(400)
+     let output=await image.rotate().resize({width:1000,height:1000,fit:'inside',withoutEnlargement:true}).jpeg({quality:80}).toBuffer()
+     if(output.length>120000)output=await sharp(output).resize({width:640,height:640,fit:'inside'}).jpeg({quality:65}).toBuffer()
+     if(output.length>120000)return reply(413)
+     body.images[i]=output.toString('base64')
+    }
+   }catch{return reply(400)}
   }
   const chat=market&&body.action==='chat'
   const archive=market&&body.action==='archive'
