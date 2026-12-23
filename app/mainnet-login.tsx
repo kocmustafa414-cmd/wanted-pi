@@ -1,5 +1,6 @@
 'use client'
 import {UserRound,Share2,LogOut} from 'lucide-react'
+import Archive from './archive'
 import Guide from './guide'
 import Moderation from './moderation'
 import Payments from './payments'
@@ -131,6 +132,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
         </button>
       </fieldset>
     </form></details>
+    <Archive en={en} token={token.current} logout={close}/>
     <Points en={en} token={token.current} logout={close}/>
     <Payments en={en} token={token.current} logout={close}/>
     <Guide en={en}/>
