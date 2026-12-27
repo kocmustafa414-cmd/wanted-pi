@@ -1,10 +1,11 @@
 'use client'
+import {Contact,Phone} from './contact'
 import {Picker,Gallery,queuePhotos,upload,type Batch} from './photos'
 import {Report,Reputation,JobStatus} from './trust'
 import Conversation,{Message} from './conversation'
 import {serviceNames} from './services-en'
 import {Regions,regionName,everywhere,type Region} from './regions'
-import {useState} from 'react'
+import {useState,useEffect} from 'react'
 import {ClipboardList,ChevronRight,Search, Briefcase, Map, Building2, Home, Car, Laptop, LayoutGrid, MessagesSquare} from 'lucide-react'
 
 const categoriesFor=(en:boolean)=>[
@@ -13,13 +14,15 @@ const categoriesFor=(en:boolean)=>[
  ['vehicle',en?'Vehicles':'Araç Alım Satım',Car],['electronics',en?'Tech and electronics':'Teknoloji ve Elektronik',Laptop],
  ['all',en?'All listings':'Tüm İlanlar',LayoutGrid],['threads',en?'Messages':'Mesajlar',MessagesSquare]
 ] as const
-type Row=Region & {has_photos?:boolean,score:{count:number,average:number|null},service:boolean,confirmed:boolean,peer_confirmed:boolean,rated:number|null,exchange_terms?:string,id:string,title:string,mine:boolean,price:string,category:string,description:string,location:string,accepted:boolean,closed:boolean}
-type Board={requests:Row[],offers:Row[],threads:Row[],listings:Row[]}
+type Row=Region & {phone?:string,has_photos?:boolean,score:{count:number,average:number|null},service:boolean,confirmed:boolean,peer_confirmed:boolean,rated:number|null,exchange_terms?:string,id:string,title:string,mine:boolean,price:string,category:string,description:string,location:string,accepted:boolean,closed:boolean}
+type Board={free:number,credit:boolean,requests:Row[],offers:Row[],threads:Row[],listings:Row[]}
 const input='w-full p-3 border border-slate-300 rounded-xl bg-white text-slate-900'
 const button='rounded-xl bg-emerald-800 text-white px-4 py-3 font-semibold disabled:opacity-50'
 const card='rounded-2xl border border-slate-200 bg-white p-4 space-y-3 break-words'
-export default function Market({menu,locked,back,services,token,logout,en,page:screen,open}:{menu:boolean,locked:boolean,back:()=>void,page:string,open:(key:string)=>void,en:boolean,services:string[],token:string,logout:()=>void}){
- const personal=screen==='activity'
+export default function Market({panelRequest,branch,menu,locked,back,services,token,logout,en,page:screen,open}:{panelRequest:number,branch:string,menu:boolean,locked:boolean,back:()=>void,page:string,open:(key:string)=>void,en:boolean,services:string[],token:string,logout:()=>void}){
+ useEffect(()=>{if(panelRequest)navigate('panel')},[panelRequest])
+ const personal=screen==='activity'||screen==='panel'
+ const [version,resetContact]=useState(0)
  const [tab,setTab]=useState('all')
  const page=personal?tab:screen
  const tabs=[['all',en?'My listings':'İlanlarım'],['buyer',en?'My requests':'Taleplerim'],['provider',en?'My quotes':'Tekliflerim']]
@@ -50,19 +53,20 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
  const [processing,processPhoto]=useState(false)
  const [service,choose]=useState('')
  function navigate(key:string){
-  setImages([]);setTab('all');choose('')
+  setImages([]);setTab(key==='panel'?'jobs':'all');choose('')
   select('');show([]);say('')
   if(!key){open('');return}
   open(key);swapFilter(false);set(undefined);filter('');setArea(everywhere);apply(everywhere);setPlace({...everywhere,mode:'local'});run('browse',{},everywhere,key)
  }
- async function run(action:string,fields:Record<string,string|string[]>={},scope=applied,section=page,swap=swapOnly){
+ async function run(action:string,fields:Record<string,string|string[]>={},scope=applied,section=personal?(page==='jobs'?'panel':'activity'):page,swap=swapOnly){
   if(busy)return false
   wait(true);say('')
   try{
    const files=action==='publish'?queuePhotos(images.slice(1)):[]
-   const r=await fetch('/api/market',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({...fields,action,filters:{...scope,swap:swap&&section===page?'yes':'',category:['land','rent','sale','vehicle','electronics'].includes(section)?section:''}})})
+   const r=await fetch('/api/market',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({...fields,action,filters:{...scope,mine:section==='panel'||section==='activity'?'yes':'',branch:section==='panel'?branch:'',swap:swap&&section===page?'yes':'',category:['land','rent','sale','vehicle','electronics'].includes(section)?section:''}})})
    if(r.status===401){logout();return false}
    if(!r.ok){
+    if(r.status===402){say(en?'Pi credit required. Payments are not active.':'Pi ile ilan hakkı gerekiyor. Ödemeler henüz açık değil.');return false}
     if(action==='report'){
      say(r.status===409?(en?'You already have an open report.':'Bu konuda açık bir şikâyetin var.'):(en?'Report not confirmed. Check your input.':'Şikâyet kaydı doğrulanamadı. Bilgileri kontrol et.'))
      return false
@@ -97,6 +101,7 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
    e.preventDefault()
    const el=e.currentTarget
    const values=Object.fromEntries(new FormData(el)) as Record<string,string>
+   if(values.unverified){say(en?'Verify email first.':'Önce e-postanı doğrula.');return}
    if(values.price)values.price=values.price.replace(',','.')
    if(action==='request'||action==='publish'){
     if(place.mode!=='remote'&&(!place.country||!place.city.trim())){say(en?'Enter a country and city.':'Ülke ve şehir gir.');return}
@@ -107,7 +112,7 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
    const posting=action==='publish'||action==='request'
    if(await run(action,{...values,...(action==='publish'?{images:images.slice(0,1)}:{}),...(id?{id}:{})},posting?everywhere:applied)){
     el.reset()
-    if(posting){setImages([]);choose('');setArea(everywhere);filter('');say(en?'Published':'Yayımlandı')}
+    if(posting){resetContact(v=>v+1);setImages([]);choose('');setArea(everywhere);filter('');say(en?'Published':'Yayımlandı')}
    }
   }
  }
@@ -127,6 +132,7 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
    service?r.title.startsWith(service+' · '):matches(r.title)||matches(localTitle(r.title))
  )))||[]
  const shortcuts=[
+  ['panel',en?'Professional dashboard':'Profesyonel panelim',Briefcase,branch?labelFor(branch):(en?'Choose a specialty in My profile':'Profilimden branş seç'),'bg-emerald-50 text-emerald-800'],
   ['',en?'Home':'Ana sayfa',Home,en?'Explore all categories':'Kategorileri keşfet','bg-teal-50 text-teal-800'],
   ['buyer',categories[0][1],Search,hints[0],'bg-amber-50 text-amber-800'],
   ['provider',categories[1][1],Briefcase,hints[1],'bg-emerald-50 text-emerald-800'],
@@ -148,8 +154,8 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
  {pending&&!busy&&<div role="alert">{en?'Listing published. Upload interrupted.':'İlan yayımlandı. Yükleme durdu.'} <button className={button} onClick={retryUpload}>{en?'Resume':'Devam et'} ({pending.files.length})</button> <button onClick={()=>resume(null)}>{en?'Cancel remaining':'Kalanları iptal et'}</button></div>}
  {!page?categories.map(([key,label,Icon],i)=><button key={key} style={{backgroundImage:'linear-gradient(115deg,'+colors[i]+',white)'}} className="min-h-28 rounded-3xl border border-slate-200 shadow-sm w-full flex items-center gap-3 p-4 text-left" onClick={()=>{navigate(key)}}><span className="rounded-2xl bg-white p-3 shadow-sm"><Icon className="text-emerald-700"/></span><span><strong className="block text-lg font-bold">{label}</strong><span className="text-sm text-slate-600">{hints[i]}</span></span><span className="ml-auto">›</span></button>):<>
  <div className="flex justify-between"><button onClick={back}>{(en?'← Menu':'← Menü')}</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>{(en?'Refresh':'Yenile')}</button></div>
- <h2 className="text-xl font-bold">{personal?(en?'My activity':'İşlemlerim'):categories.find(c=>c[0]===page)?.[1]}</h2>
- {personal&&<nav className="flex flex-wrap gap-1">{tabs.map(([key,title])=><button className="rounded-xl bg-white px-2 py-3 text-sm font-semibold aria-pressed:bg-emerald-800 aria-pressed:text-white" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);filter('');say('')}}>{title}</button>)}</nav>}
+ <h2 className="text-xl font-bold">{screen==='panel'?(en?'My dashboard':'Panelim'):personal?(en?'My activity':'İşlemlerim'):categories.find(c=>c[0]===page)?.[1]}</h2>
+ {personal&&<nav className="flex flex-wrap gap-1">{(screen==='panel'?[[ 'jobs',en?'Matching jobs':'Branşımdaki işler'],...tabs]:tabs).map(([key,title])=><button className="rounded-xl bg-white px-2 py-3 text-sm font-semibold aria-pressed:bg-emerald-800 aria-pressed:text-white" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);filter('');say('');if(screen==='panel')void run('browse',{},everywhere,key==='jobs'?'panel':'activity')}}>{title}</button>)}</nav>}
  {!personal&&categories.slice(2,8).some(([key])=>page===key)&&<nav className="flex gap-2 overflow-x-auto pb-2" aria-label={en?'Categories':'Kategoriler'}>
  {categories.slice(2,8).map(([key,label])=><button key={key} disabled={processing||page===key} aria-current={page===key?'page':undefined} className="shrink-0 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold disabled:border-emerald-700 disabled:bg-emerald-50 disabled:text-emerald-800" onClick={()=>navigate(key)}>{label}</button>)}
  </nav>}
@@ -165,9 +171,13 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
  <button onClick={()=>select('')}>{(en?'← Conversations':'← Görüşmeler')}</button>
  <h3>{board.threads.find(t=>t.id===thread)?.title}</h3>
  {current&&<JobStatus key={thread} item={current} en={en} run={run}/>}
- <Conversation key={thread} messages={messages} en={en} send={content=>run("chat",{id:thread,content})}/>
+ <Conversation key={thread} messages={messages} en={en} send={(content,lang)=>run("chat",{id:thread,content,lang})}/>
  </>:board.threads.length?board.threads.map(t=><button className={card+' w-full'} key={t.id} onClick={()=>run('chat',{id:t.id})}>{localTitle(t.title)} ›</button>):<p>{(en?'No conversations yet.':'Henüz görüşmen yok.')}</p>
- :buyer||page==='provider'?<>
+ :page==='jobs'?<div className="space-y-3">
+ <strong>{branch?labelFor(branch):(en?'Choose a specialty in My profile and save.':'Menüden Profilim bölümüne girip branşını kaydet.')}</strong>
+ {branch&&!board.requests.some(r=>!r.mine&&r.title.startsWith(branch+' · '))&&<p>{en?'No matching jobs yet.':'Henüz uygun iş yok.'}</p>}
+ {branch&&board.requests.filter(r=>!r.mine&&r.title.startsWith(branch+' · ')).map(r=><article key={r.id} className={card}><strong>{localTitle(r.title)}</strong><p>{areaText(r)}</p><form onSubmit={form('offer',r.id)}>{price}<button className={button}>{en?'Send quote':'Teklif ver'}</button></form></article>)}
+ </div>:buyer||page==='provider'?<>
  {!personal&&<div className={card}>
  {service?<div className="flex items-center justify-between gap-2"><strong>{labelFor(service)}</strong><button className="text-emerald-800 underline" onClick={()=>choose('')}>{en?'Change':'Değiştir'}</button></div>:<>
  <input type="search" className={input} value={search} onChange={e=>filter(e.target.value)} placeholder={en?'Search services or professions':'Hizmet veya meslek ara'} aria-label={en?'Search services':'Hizmet ara'}/>
@@ -179,6 +189,7 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
  </div>}
  {!personal&&(buyer?service&&<form className={card} onSubmit={form('request')}>
  <Regions lang={lang} value={place} change={setPlace} posting/>
+ <Contact key={version} token={token} goods={false} country={place.country} en={en}/>
  <input type="hidden" name="service" value={service}/>
  <input className={input} name="title" required maxLength={60} placeholder={(en?'Describe your needs':'İhtiyacını açıkla')}/>
  <small>{(en?'Visible to members. Omit contact details.':'Talep üyelere görünür. İletişim bilgisi ekleme.')}</small>
@@ -191,21 +202,23 @@ export default function Market({menu,locked,back,services,token,logout,en,page:s
  </>}
  {personal&&!board.offers.some(o=>o.mine===buyer)&&<p>{en?'No quotes yet.':'Henüz teklif yok.'}</p>}
  <h3 className="font-bold">{buyer?(en?'Received quotes':'Gelen teklifler'):(en?'My quotes':'Tekliflerim')}</h3>
- {board.offers.filter(o=>o.mine===buyer).map(o=><article key={o.id} className={card}><p>{localTitle(o.title)} · {o.price} Pi</p><Reputation item={o} en={en}/><Report item={o} kind="offer" run={run} en={en}/>
+ {board.offers.filter(o=>o.mine===buyer).map(o=><article key={o.id} className={card}><p>{localTitle(o.title)} · {o.price} Pi</p><Reputation item={o} en={en}/><Phone value={o.phone} en={en}/><Report item={o} kind="offer" run={run} en={en}/>
  {o.accepted?(en?'Selected · Open Messages':'Seçildi · Mesajlar bölümüne git'):o.closed?(en?'Request closed':'Talep kapandı'):buyer?<button className={button} onClick={()=>run('accept',{id:o.id})}>{(en?'Select quote and start chat':'Teklifi seç ve sohbet başlat')}</button>:(en?'Awaiting reply':'Yanıt bekliyor')}</article>)}
  </>:<>
  <input className={input} value={search} onChange={e=>filter(e.target.value)} placeholder={(en?'Search title or location':'Başlık veya konum ara')}/>
- {page!=='all'&&<details className={card}><summary>{(en?'+ Post listing':'+ İlan ver')}</summary><form className="space-y-2" onSubmit={form('publish')}>
+ <p className="rounded-xl bg-emerald-50 p-3">{en?'Free listings left':'Kalan ücretsiz ilan'} · {board.free} / 5 {board.free===0&&!board.credit&&(en?' · Pi payments pending':' · Pi ödemeleri henüz açılmadı')}</p>
+ {page!=='all'&&(board.free>0||board.credit)&&<details className={card}><summary>{(en?'+ Post listing':'+ İlan ver')}</summary><form className="space-y-2" onSubmit={form('publish')}>
  <input type="hidden" name="category" value={page}/>
  <input name="title" className={input} minLength={3} maxLength={120} required placeholder={(en?'Title':'Başlık')}/>
  <Regions lang={lang} value={place} change={setPlace} posting goods/>
+ <Contact key={version} token={token} goods country={place.country} en={en}/>
  <label className="block">{en?'Swap for (optional)':'Takas karşılığı (isteğe bağlı)'}
  <input className={input} name="exchange" maxLength={300} placeholder={en?'Item or service, delivery area':'Ürün veya hizmet, teslim bölgesi'}/></label>
  <Picker en={en} images={images} change={setImages} onBusy={processPhoto}/>
  <textarea name="description" className={input} required maxLength={4000} placeholder={(en?'Description':'Açıklama')}/>{price}
  <p>{(en?'Visible to members. Omit private details.':'Üyelere görünür. Kişisel bilgi ekleme.')}</p><button disabled={processing||!!pending} className={button}>{(en?'Publish listing':'İlanı yayımla')}</button></form></details>}
  {!listings?.length&&<p>{(en?'No matching listings.':'Eşleşen ilan yok.')}</p>}
- {listings?.map(l=><article className={card} key={l.id}>{(l.has_photos||l.mine)&&<Gallery id={l.id} title={l.title} en={en} mine={l.mine} has={!!l.has_photos} token={token} refresh={()=>{void run('browse')}}/>}<strong>{l.title} · {l.price} Pi</strong><p>{areaText(l)||l.location}</p><p>{l.description}</p>{!l.mine&&<><Reputation item={l} en={en}/><Report item={l} kind="listing" run={run} en={en}/></>}
+ {listings?.map(l=><article className={card} key={l.id}>{(l.has_photos||l.mine)&&<Gallery id={l.id} title={l.title} en={en} mine={l.mine} has={!!l.has_photos} token={token} refresh={()=>{void run('browse')}}/>}<strong>{l.title} · {l.price} Pi</strong><p>{areaText(l)||l.location}</p><p>{l.description}</p><Phone value={l.phone} en={en}/>{!l.mine&&<><Reputation item={l} en={en}/><Report item={l} kind="listing" run={run} en={en}/></>}
  {l.exchange_terms&&<section className="bg-emerald-50 rounded-xl p-3 space-y-2">
  <strong>{en?'Open to swaps':'Takasa açık'}</strong>
  <p dir="auto">{l.exchange_terms}</p>

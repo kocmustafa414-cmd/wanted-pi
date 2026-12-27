@@ -1,4 +1,5 @@
-import {createHmac} from 'node:crypto'
+import {parsePhoneNumberFromString,isSupportedCountry} from 'libphonenumber-js/max'
+import {randomInt,createHmac} from 'node:crypto'
 
 // Confirmed in Pi Developer Portal and Supabase SQL Editor. Keep disabled until Pi app identity is confirmed.
 export type Binding = {origin:string;project:string;appId:string}
@@ -36,7 +37,7 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
  if(!Number.isInteger(size)||size<1||size>(market?650000:1024))return reply(413)
  const body=await req.json().catch(()=>null)
  if(market){
-  if(!body||typeof body.action!=='string'||!['gallery','photos','archive','access','queue','moderate','history','points','claim','finish','review','report','browse','request','offer','accept','publish','close','contact','swap','chat'].includes(body.action))return reply(400)
+  if(!body||typeof body.action!=='string'||!['mailSend','mailCheck','gallery','photos','archive','access','queue','moderate','history','points','claim','finish','review','report','browse','request','offer','accept','publish','close','contact','swap','chat'].includes(body.action))return reply(400)
   if(['gallery','photos','moderate','finish','review','report','offer','accept','contact','swap','close','chat'].includes(body.action)&&!(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.id)))return reply(400)
   const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v)
   if(body.action==='gallery'&&(!Number.isSafeInteger(body.position)||body.position<0))return reply(400)
@@ -52,6 +53,7 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
   if(body.action==='report'&&(!['offer','request','listing','thread'].includes(body.kind)||
    !['fraud','abuse','spam','unsafe','other'].includes(body.reason)||
    typeof body.details!=='string'||!body.details.trim()||body.details.length>1000))return reply(400)
+  if(body.action==='chat'&&body.content!=null&&!['tr','zh','en'].includes(body.lang))return reply(400)
   if(body.action==='chat'&&body.content!=null&&(typeof body.content!=='string'||!body.content.trim()||body.content.length>2000))return reply(400)
  }else if(!body||!['view','save','login','profession'].includes(body.action)||Object.keys(body).some(k=>!['action','name','profession'].includes(k)))return reply(400)
  const piProfile=!market&&(body.action==='login'||body.action==='profession')
@@ -66,6 +68,34 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
   const {uid,username}=await me.json()
   if(typeof uid!=='string'||!uid.trim()||uid.length>128)return reply(401)
   const subject=createHmac('sha256',Buffer.from(salt,'hex')).update(JSON.stringify(['wanted-mainnet',binding.appId,uid])).digest('hex')
+  if(market&&['mailSend','mailCheck'].includes(body.action)){
+   const issue=body.action==='mailSend'
+   const email=typeof body.email==='string'?body.email.trim().toLowerCase():''
+   if(email.length>254||!/^[-a-z0-9._+]+@[a-z0-9.-]+\.[a-z]{2,63}$/.test(email))return reply(400)
+   const from=env.WANTED_MAIL_FROM,secret=env.RESEND_API_KEY
+   if(!from||!secret)return reply(503)
+   const code=issue?String(randomInt(100000,1000000)):body.code
+   if(typeof code!=='string'||!/^\d{6}$/.test(code))return reply(400)
+   const digest_in=createHmac('sha256',Buffer.from(salt,'hex')).update(JSON.stringify(['mail',subject,email,code])).digest('hex')
+   const ticket=await send('https://'+binding.project+'.supabase.co/rest/v1/rpc/wanted_mainnet_mail',{
+    ...opts,method:'POST',signal:AbortSignal.timeout(7000),headers:{apikey:key,'Content-Type':'application/json'},
+    body:JSON.stringify({subject,address_in:email,digest_in,issue})})
+   if(!ticket.ok)return reply(503)
+   if(await ticket.json()!==true)return reply(issue?429:400)
+   if(issue){
+    const delivery=await send('https://api.resend.com/emails',{...opts,method:'POST',signal:AbortSignal.timeout(9000),
+     headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},
+     body:JSON.stringify({from,to:[email],subject:'Wanted.pi · Verification / Doğrulama',text:code+' · Valid for 10 minutes. Do not share. / 10 dakika geçerli. Paylaşmayın.'})})
+    if(!delivery.ok)return reply(503)
+   }
+   return reply(200,{ok:true})
+  }
+  if(market&&body.phone!==undefined){
+   if(!['request','publish'].includes(body.action)||body.share!=='yes'||typeof body.phone!=='string'||!/^\+?[0-9 ()-]{5,30}$/.test(body.phone)||typeof body.dial!=='string'||!isSupportedCountry(body.dial))return reply(400)
+   const number=parsePhoneNumberFromString(body.phone,body.dial)
+   if(!number?.isValid()||number.country!==body.dial)return reply(400)
+   body.phone=number.number
+  }
   if(piProfile){
    if(typeof username!=='string'||!username.trim()||username.length>60||/\s/.test(username))return reply(401)
    async function profile(profile_name:string|null,job_title:string|null){
@@ -104,12 +134,12 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
     (body.time!=null&&(typeof body.time!=='string'||body.time.length>40||!Number.isFinite(Date.parse(body.time))))))return reply(400)
   const history=market&&body.action==='history'
   const moderation=market&&['access','queue','moderate'].includes(body.action)
-  const rpc=archive?'archive':moderation?'moderation':history?'history':market&&['claim','points'].includes(body.action)?'points':chat?'chat':market?'market':'profile'
+  const rpc=archive?'archive':moderation?'moderation':history?'history':market&&['claim','points'].includes(body.action)?'points':chat?'chat_lang':market?'market':'profile'
   const r=await send('https://'+binding.project+'.supabase.co/rest/v1/rpc/wanted_mainnet_'+rpc,{
    ...opts,method:'POST',signal:AbortSignal.timeout(7000),headers:{apikey:key,'Content-Type':'application/json'},
-   body:JSON.stringify(archive?{subject,cursor_time:body.time??null,cursor_key:body.key??null}:history?{subject}:chat?{subject,conversation:body.id,content:body.content??null}:market?{subject,payload:body}:{subject,profile_name:edit?body.name.trim():null,job_title:edit?body.profession.trim():null})
+   body:JSON.stringify(archive?{subject,cursor_time:body.time??null,cursor_key:body.key??null}:history?{subject}:chat?{subject,conversation:body.id,content:body.content??null,lang:body.lang??null}:market?{subject,payload:body}:{subject,profile_name:edit?body.name.trim():null,job_title:edit?body.profession.trim():null})
   })
-  if(!r.ok)return reply([400,403,409].includes(r.status)?r.status:503)
+  if(!r.ok)return reply([400,402,403,409].includes(r.status)?r.status:503)
   const result=await r.json()
   if(history){
    if(!Array.isArray(result))return reply(503)
