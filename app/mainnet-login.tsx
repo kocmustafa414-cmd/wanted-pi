@@ -1,5 +1,5 @@
 'use client'
-import {UserRound,Share2,LogOut} from 'lucide-react'
+import {UserRound,Share2,LogOut,Menu,X,ArrowRight} from 'lucide-react'
 import Archive from './archive'
 import Guide from './guide'
 import Moderation from './moderation'
@@ -27,10 +27,19 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
       setShareNote(en?'Link copied':'Bağlantı kopyalandı')
     }catch(e){if((e as Error).name!=='AbortError')setShareNote(url)}
   }
+  const rewards=useRef<HTMLDetailsElement>(null)
+  const jump=useRef(false)
   const [menu,setMenu]=useState(false)
   const [created,setCreated]=useState(false)
   const [page,open]=useState('')
   useEffect(()=>{window.scrollTo(0,0)},[menu,page,phase])
+  useEffect(()=>{
+    if(menu&&jump.current&&rewards.current){
+      jump.current=false
+      rewards.current.open=true
+      rewards.current.scrollIntoView({block:'start'})
+    }
+  },[menu])
   const token=useRef('')
   const [panelRequest,showPanel]=useState(0)
   const [branch,persist]=useState('')
@@ -106,14 +115,25 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     }
   }
   return <div className="mt-3 text-center" aria-live="polite">
-    <header className="mb-4 flex items-center gap-3">
+    <header className="mb-5 flex items-center gap-2">
+    <strong className="truncate rounded-full bg-white px-2.5 py-2 text-xs font-extrabold text-emerald-800 shadow-sm">{menu||page?'@'+name:en?'Pi + Web3 services':'Pi + Web3 hizmet pazarı'}</strong>
+    {language}
     {phase==='signed'&&<>
-      <button type="button" aria-label={en?'Menu':'Menü'} aria-expanded={menu} disabled={writing} onClick={()=>{setShareNote('');setError('');setMenu(!menu)}} className="rounded-xl bg-white px-3 py-1 text-2xl text-emerald-900 shadow-sm">{menu?'×':'☰'}</button>
-      <strong className="truncate text-emerald-900">@{name}</strong>
+      <button type="button" aria-label={en?'Menu':'Menü'} aria-expanded={menu} disabled={writing} onClick={()=>{setShareNote('');setError('');setMenu(!menu)}} className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white text-emerald-800 shadow-sm">{menu?<X/>:<Menu/>}</button>
     </>}
-    {language}</header>
+    </header>
     {!menu&&!page&&hero}
     {phase==='signed'&&!menu&&!page&&created&&<p className="mt-3 text-sm text-emerald-800">@{name} {en?'registered successfully.':'kaydı oluşturuldu.'}</p>}
+    {phase==='signed'&&!menu&&!page&&<button type="button" onClick={()=>{jump.current=true;setMenu(true)}} className="relative mt-3 flex min-h-28 w-full items-center gap-3 overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-700 via-teal-900 to-teal-950 p-3 text-left text-white shadow-md">
+      <span aria-hidden="true" className="absolute -right-14 -top-10 size-36 rounded-full border border-white/10 ring-8 ring-white/5"/>
+      <span aria-hidden="true" className="grid size-14 shrink-0 -rotate-12 place-items-center rounded-full border-2 border-yellow-200 bg-gradient-to-br from-yellow-100 via-amber-300 to-amber-600 text-3xl font-black text-amber-900 shadow-[0_3px_0_#a46013]"><span className="grid size-11 place-items-center rounded-full border border-amber-700/50">W</span></span>
+      <span className="relative text-xs leading-relaxed">
+       <span className="flex flex-wrap items-center gap-1.5"><strong className="text-base font-extrabold">{en?'Earn WANTED':'WANTED Kazan!'}</strong><span className="rounded-full border border-white/30 px-1.5 py-0.5 text-[9px] font-bold">MAINNET</span></span>
+       <span className="block">{en?'Complete your profile and post listings.':'Profilini oluştur, ilan ver.'}</span>
+       {en?'Earn up to ':''}<b className="text-amber-200">{en?'30 WANTED points':'30 WANTED puanına'}</b>{en?'.':' kadar kazan.'}
+       <span className="mt-1 flex items-center gap-1 text-sm font-bold text-amber-200">{en?'View tasks':'Görevleri Gör'} <ArrowRight size={15}/></span>
+      </span>
+    </button>}
     {phase==='checking' && (en?'Checking connection…':'Bağlantı kontrol ediliyor…')}
     {phase==='closed' && 'Mainnet girişi henüz etkinleştirilmedi. / Sign-in is not yet available.'}
     {phase==='sdk' && <>{(en?'Loading Pi…':'Pi yükleniyor…')}<Script src="https://sdk.minepi.com/pi-sdk.js"
@@ -140,7 +160,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     <button type="button" disabled={writing} className="mt-3 w-full rounded-xl border bg-white p-3 font-bold text-emerald-900" onClick={()=>showPanel(n=>n+1)}>{en?'My listings and matching jobs':'İlanlarım ve branşımdaki işler'} ›</button>
     </details>
     <Archive en={en} token={token.current} logout={close}/>
-    <Points en={en} token={token.current} logout={close}/>
+    <Points anchor={rewards} en={en} token={token.current} logout={close}/>
     <Payments en={en} token={token.current} logout={close}/>
     <Guide en={en}/>
     <Moderation token={token.current} en={en}/>

@@ -8,7 +8,7 @@ const labels={
 }
 type Task={key:keyof typeof labels;ready:boolean;claimed:string|null;points:number}
 
-export default function Points({en,token,logout}:{en:boolean;token:string;logout:()=>void}){
+export default function Points({anchor,en,token,logout}:{anchor?:React.RefObject<HTMLDetailsElement|null>;en:boolean;token:string;logout:()=>void}){
  const [data,set]=useState<{balance:number;tasks:Task[]}>()
  const [busy,wait]=useState(false)
  const [error,fail]=useState(false)
@@ -26,7 +26,7 @@ export default function Points({en,token,logout}:{en:boolean;token:string;logout
    set(next)
   }catch{fail(true)}finally{wait(false)}
  }
- return <details className="rounded-2xl bg-white p-4 shadow-sm" onToggle={e=>{if(e.currentTarget.open)void load()}}>
+ return <details ref={anchor} className="rounded-2xl bg-white p-4 shadow-sm" onToggle={e=>{if(e.currentTarget.open)void load()}}>
   <summary className="cursor-pointer font-bold text-emerald-900">{en?'WANTED points and tasks':'WANTED puanlarım ve görevler'}</summary>
   <p className="my-3 text-sm">{en?'In-app points only. No transfers or Pi conversion. Claim once per task.':'Uygulama içi puanlar devredilemez ve Pi’ye çevrilemez. Her görev bir kez ödül kazandırır.'}</p>
   <div className="flex items-center justify-between rounded-xl bg-emerald-950 p-3 text-white">

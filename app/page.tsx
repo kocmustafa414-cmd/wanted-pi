@@ -502,11 +502,11 @@ export default function AppPage(){
   const en=lang==='en'
 
   return <main className="min-h-screen bg-gradient-to-b from-emerald-50 via-white to-slate-100 text-slate-950"><div className="mx-auto max-w-md p-4">
-    <MainnetLogin language={<button className="ml-auto shrink-0 rounded-full bg-white border border-emerald-100 px-4 py-2 font-bold text-emerald-800" onClick={()=>{
+    <MainnetLogin language={<button aria-label={en?'Türkçeye geç':'Switch to English'} className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-white border border-emerald-100 px-3 py-2 text-sm font-bold text-emerald-800 shadow-sm" onClick={()=>{
       const next=en?'tr':'en'
       setLang(next)
       try{localStorage.setItem('wanted.mainnet.lang',next)}catch{}
-    }}>{en?'Türkçe':'English'}</button>} hero={<LandingWantedCenter en={en}/>} en={en} services={Array.from(new Set(allServices.map(s=>s.title)))}/>
+    }}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>{en?'EN':'TR'} ⌄</button>} hero={<LandingWantedCenter en={en}/>} en={en} services={Array.from(new Set(allServices.map(s=>s.title)))}/>
     <nav className="mt-4 flex justify-center gap-4 underline"><a href={en?"/privacy#en":"/privacy"}>{en?"Privacy":"Gizlilik"}</a><a href={en?"/terms#en":"/terms"}>{en?"Terms":"Koşullar"}</a></nav>
     </div>
   </main>
@@ -1155,7 +1155,7 @@ function LandingWantedCenter({en=false}:{en?:boolean}) {
       <div className="mt-3 h-7 flex justify-center overflow-hidden">
         <p className="text-[17px] font-black text-[#16A34A] whitespace-nowrap overflow-hidden border-r-2 border-[#16A34A] animate-[typeOnce_2.8s_steps(28)_forwards]">{en?'Find help. Offer skills.':'Arayan bulur, çalışan kazanır.'}</p>
       </div>
-      <p className="mt-2 text-sm text-[#667085] max-w-xs leading-relaxed opacity-0 animate-[fadeInText_1s_ease-out_2.7s_forwards]">{en?'Local services, remote work and listings worldwide.':'Yerel hizmetler, uzaktan işler ve dünya çapında ilanlar.'}</p>
+      <p className="mt-2 text-sm text-[#667085] max-w-xs leading-relaxed opacity-0 animate-[fadeInText_1s_ease-out_2.7s_forwards]">{en?'A simple, fast and trusted service marketplace for the Pi ecosystem.':'Pi ekosistemi için sade, hızlı ve güven veren hizmet pazarı.'}</p>
       <style>{`
         @keyframes orbitSpin {
           from { transform: rotate(0deg); }
