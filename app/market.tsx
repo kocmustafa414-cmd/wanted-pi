@@ -1,4 +1,5 @@
 'use client'
+import Credit from './credit'
 import {Contact,Phone} from './contact'
 import {Picker,Gallery,queuePhotos,upload,type Batch} from './photos'
 import {Report,Reputation,JobStatus} from './trust'
@@ -15,7 +16,7 @@ const categoriesFor=(en:boolean)=>[
  ['all',en?'All listings':'Tüm İlanlar',LayoutGrid],['threads',en?'Messages':'Mesajlar',MessagesSquare]
 ] as const
 type Row=Region & {phone?:string,has_photos?:boolean,score:{count:number,average:number|null},service:boolean,confirmed:boolean,peer_confirmed:boolean,rated:number|null,exchange_terms?:string,id:string,title:string,mine:boolean,price:string,category:string,description:string,location:string,accepted:boolean,closed:boolean}
-type Board={free:number,credit:boolean,requests:Row[],offers:Row[],threads:Row[],listings:Row[]}
+type Board={mailReady:boolean,charge:boolean,quoteFree:number,quoteCredit:boolean,free:number,credit:boolean,requests:Row[],offers:Row[],threads:Row[],listings:Row[]}
 const input='w-full p-3 border border-slate-300 rounded-xl bg-white text-slate-900'
 const button='rounded-xl bg-emerald-800 text-white px-4 py-3 font-semibold disabled:opacity-50'
 const card='rounded-2xl border border-slate-200 bg-white p-4 space-y-3 break-words'
@@ -66,7 +67,7 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
    const r=await fetch('/api/market',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({...fields,action,filters:{...scope,mine:section==='panel'||section==='activity'?'yes':'',branch:section==='panel'?branch:'',swap:swap&&section===page?'yes':'',category:['land','rent','sale','vehicle','electronics'].includes(section)?section:''}})})
    if(r.status===401){logout();return false}
    if(!r.ok){
-    if(r.status===402){say(en?'Pi credit required. Payments are not active.':'Pi ile ilan hakkı gerekiyor. Ödemeler henüz açık değil.');return false}
+    if(r.status===402){say(en?'No credit available. Refresh to check.':'Kullanılabilir hak yok. Sayfayı yenile.');return false}
     if(action==='report'){
      say(r.status===409?(en?'You already have an open report.':'Bu konuda açık bir şikâyetin var.'):(en?'Report not confirmed. Check your input.':'Şikâyet kaydı doğrulanamadı. Bilgileri kontrol et.'))
      return false
@@ -167,6 +168,7 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  <button className="ml-3" onClick={()=>{setArea(everywhere);filter('');swapFilter(false);run('browse',{},everywhere,page,false)}}>{en?'Reset':'Temizle'}</button>
  <p className="text-sm">{areaText(applied)||(applied.mode==='local'?(en?'Local':'Yerel'):(en?'All regions':'Tüm bölgeler'))}</p>
  </details>}
+ {board&&(page==='jobs'||page==='provider')&&<Credit quote en={en} token={token} left={board.quoteFree} credit={board.quoteCredit} enabled={board.charge} refresh={()=>void run('browse')}/>}
  {board&&(page==='threads'?thread?<>
  <button onClick={()=>select('')}>{(en?'← Conversations':'← Görüşmeler')}</button>
  <h3>{board.threads.find(t=>t.id===thread)?.title}</h3>
@@ -176,7 +178,7 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  :page==='jobs'?<div className="space-y-3">
  <strong>{branch?labelFor(branch):(en?'Choose a specialty in My profile and save.':'Menüden Profilim bölümüne girip branşını kaydet.')}</strong>
  {branch&&!board.requests.some(r=>!r.mine&&r.title.startsWith(branch+' · '))&&<p>{en?'No matching jobs yet.':'Henüz uygun iş yok.'}</p>}
- {branch&&board.requests.filter(r=>!r.mine&&r.title.startsWith(branch+' · ')).map(r=><article key={r.id} className={card}><strong>{localTitle(r.title)}</strong><p>{areaText(r)}</p><form onSubmit={form('offer',r.id)}>{price}<button className={button}>{en?'Send quote':'Teklif ver'}</button></form></article>)}
+ {branch&&board.requests.filter(r=>!r.mine&&r.title.startsWith(branch+' · ')).map(r=><article key={r.id} className={card}><strong>{localTitle(r.title)}</strong><p>{areaText(r)}</p><form onSubmit={form('offer',r.id)}>{price}<button disabled={!board.quoteFree&&!board.quoteCredit} className={button}>{en?'Send quote':'Teklif ver'}</button></form></article>)}
  </div>:buyer||page==='provider'?<>
  {!personal&&<div className={card}>
  {service?<div className="flex items-center justify-between gap-2"><strong>{labelFor(service)}</strong><button className="text-emerald-800 underline" onClick={()=>choose('')}>{en?'Change':'Değiştir'}</button></div>:<>
@@ -189,7 +191,7 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  </div>}
  {!personal&&(buyer?service&&<form className={card} onSubmit={form('request')}>
  <Regions lang={lang} value={place} change={setPlace} posting/>
- <Contact key={version} token={token} goods={false} country={place.country} en={en}/>
+ {board.mailReady&&<Contact key={version} token={token} goods={false} country={place.country} en={en}/>}
  <input type="hidden" name="service" value={service}/>
  <input className={input} name="title" required maxLength={60} placeholder={(en?'Describe your needs':'İhtiyacını açıkla')}/>
  <small>{(en?'Visible to members. Omit contact details.':'Talep üyelere görünür. İletişim bilgisi ekleme.')}</small>
@@ -198,7 +200,7 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  <h3 className="font-bold">{buyer?(en?'My open requests':'Açık taleplerim'):(en?'Open requests':'Açık talep pazarı')}</h3>
  {!requests.length&&<p>{(en?'No open requests.':'Açık talep yok.')}</p>}
  {requests.map(r=><article key={r.id} className={card}><p className="text-emerald-800 font-semibold">{areaText(r)}</p>{localTitle(r.title)}{!buyer&&<><Reputation item={r} en={en}/><Report item={r} kind="request" run={run} en={en}/></>}
- {!buyer&&<form onSubmit={form('offer',r.id)}>{price}<button className={button}>{(en?'Send quote':'Teklif ver')}</button></form>}</article>)}
+ {!buyer&&<form onSubmit={form('offer',r.id)}>{price}<button disabled={!board.quoteFree&&!board.quoteCredit} className={button}>{(en?'Send quote':'Teklif ver')}</button></form>}</article>)}
  </>}
  {personal&&!board.offers.some(o=>o.mine===buyer)&&<p>{en?'No quotes yet.':'Henüz teklif yok.'}</p>}
  <h3 className="font-bold">{buyer?(en?'Received quotes':'Gelen teklifler'):(en?'My quotes':'Tekliflerim')}</h3>
@@ -206,12 +208,12 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  {o.accepted?(en?'Selected · Open Messages':'Seçildi · Mesajlar bölümüne git'):o.closed?(en?'Request closed':'Talep kapandı'):buyer?<button className={button} onClick={()=>run('accept',{id:o.id})}>{(en?'Select quote and start chat':'Teklifi seç ve sohbet başlat')}</button>:(en?'Awaiting reply':'Yanıt bekliyor')}</article>)}
  </>:<>
  <input className={input} value={search} onChange={e=>filter(e.target.value)} placeholder={(en?'Search title or location':'Başlık veya konum ara')}/>
- <p className="rounded-xl bg-emerald-50 p-3">{en?'Free listings left':'Kalan ücretsiz ilan'} · {board.free} / 5 {board.free===0&&!board.credit&&(en?' · Pi payments pending':' · Pi ödemeleri henüz açılmadı')}</p>
+ <Credit en={en} token={token} left={board.free} credit={board.credit} enabled={board.charge} refresh={()=>void run('browse')}/>
  {page!=='all'&&(board.free>0||board.credit)&&<details className={card}><summary>{(en?'+ Post listing':'+ İlan ver')}</summary><form className="space-y-2" onSubmit={form('publish')}>
  <input type="hidden" name="category" value={page}/>
  <input name="title" className={input} minLength={3} maxLength={120} required placeholder={(en?'Title':'Başlık')}/>
  <Regions lang={lang} value={place} change={setPlace} posting goods/>
- <Contact key={version} token={token} goods country={place.country} en={en}/>
+ {board.mailReady&&<Contact key={version} token={token} goods country={place.country} en={en}/>}
  <label className="block">{en?'Swap for (optional)':'Takas karşılığı (isteğe bağlı)'}
  <input className={input} name="exchange" maxLength={300} placeholder={en?'Item or service, delivery area':'Ürün veya hizmet, teslim bölgesi'}/></label>
  <Picker en={en} images={images} change={setImages} onBusy={processPhoto}/>

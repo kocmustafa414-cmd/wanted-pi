@@ -1,7 +1,7 @@
 import {useState,useRef} from 'react'
 
 type Order={id:string;purpose:string;units:number;created_at:string;paid_at:string|null;state:'open'|'pending'|'paid'}
-type History={orders:Order[];recipient:string|null;enabled:false}
+type History={orders:Order[];recipient:string|null;enabled:boolean}
 export function PaymentSummary({en,data}:{en:boolean;data:History}){
  const labels=en?{open:'Unpaid',pending:'Awaiting verification',paid:'Paid'}:{open:'Ödenmedi',pending:'Doğrulama bekliyor',paid:'Ödendi'}
  return <>
@@ -39,14 +39,15 @@ export default function Payments({en,token,logout}:{en:boolean;token:string;logo
    if(r.status===401){logout();return}
    if(!r.ok)throw Error()
    const next=await r.json()
-   if(next.enabled!==false||!Array.isArray(next.orders))throw Error()
+   if(typeof next.enabled!=='boolean'||!Array.isArray(next.orders))throw Error()
    set(next)
   }catch{fail(true)}finally{clearTimeout(timer);active.current=false;wait(false)}
  }
  return <details className="my-3 rounded-2xl bg-white p-4 text-left text-slate-900 shadow-sm" onToggle={e=>{if(e.currentTarget.open)void refresh()}}>
   <summary className="cursor-pointer font-bold text-emerald-900">{en?'Pi payments':'Pi ödemeleri'}</summary>
   <div className="my-3 rounded-xl bg-slate-900 p-4 text-white">
-   <strong>π Mainnet · {en?'Payments off':'Tahsilat kapalı'}</strong>
+   <strong>π Mainnet · {data?.enabled?(en?'Payments enabled':'Tahsilat açık'):en?'Payments off':'Tahsilat kapalı'}</strong>
+   <p>{en?'First 5 listings and first 5 quotes free. Then 0.1 Pi each.':'İlk 5 ilan ve ilk 5 teklif ücretsiz. Sonrasında her biri 0,1 Pi.'}</p>
    <p className="mt-1 text-sm">{en?'Quotes do not transfer Pi. WANTED points cannot be used for payment.':'Teklif vermek Pi transferi başlatmaz. WANTED puanları ödemede kullanılamaz.'}</p>
   </div>
   {error&&<p role="alert">{en?'Order history unavailable. Try again.':'Sipariş geçmişi alınamadı. Tekrar dene.'}</p>}

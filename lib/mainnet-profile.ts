@@ -37,7 +37,7 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
  if(!Number.isInteger(size)||size<1||size>(market?650000:1024))return reply(413)
  const body=await req.json().catch(()=>null)
  if(market){
-  if(!body||typeof body.action!=='string'||!['mailSend','mailCheck','gallery','photos','archive','access','queue','moderate','history','points','claim','finish','review','report','browse','request','offer','accept','publish','close','contact','swap','chat'].includes(body.action))return reply(400)
+  if(!body||typeof body.action!=='string'||!['order','approve','complete','recover','mailSend','mailCheck','gallery','photos','archive','access','queue','moderate','history','points','claim','finish','review','report','browse','request','offer','accept','publish','close','contact','swap','chat'].includes(body.action))return reply(400)
   if(['gallery','photos','moderate','finish','review','report','offer','accept','contact','swap','close','chat'].includes(body.action)&&!(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.id)))return reply(400)
   const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v)
   if(body.action==='gallery'&&(!Number.isSafeInteger(body.position)||body.position<0))return reply(400)
@@ -68,6 +68,23 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
   const {uid,username}=await me.json()
   if(typeof uid!=='string'||!uid.trim()||uid.length>128)return reply(401)
   const subject=createHmac('sha256',Buffer.from(salt,'hex')).update(JSON.stringify(['wanted-mainnet',binding.appId,uid])).digest('hex')
+  const wallet=env.WANTED_MAINNET_INCOMING_WALLET||'', apiKey=env.WANTED_MAINNET_PI_API_KEY||''
+  const charge=env.VERCEL_ENV==='production'&&env.WANTED_MAINNET_CHECKOUT==='enabled'&&!!apiKey&&/^G[A-Z2-7]{55}$/.test(wallet)
+  if(market&&['approve','complete','recover'].includes(body.action)){
+   if(!charge)return reply(503)
+   if(typeof body.order!=='string'||typeof body.payment!=='string')return reply(400)
+   const {reconcile}=await import('./mainnet-payments')
+   const status=await reconcile({appId:binding.appId,salt,wallet,apiKey},authorization.slice(7),body,async args=>{
+    if(args.subject!==subject)throw Error('identity')
+    const receipt=await send('https://'+binding.project+'.supabase.co/rest/v1/rpc/wanted_mainnet_receipt',{
+     ...opts,method:'POST',signal:AbortSignal.timeout(7000),headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify(args)})
+    if(!receipt.ok)throw Error('receipt')
+    return receipt.json()
+   },send)
+   return reply(200,{status})
+  }
+  if(market&&body.action==='order'&&!charge)return reply(503)
+  if(market&&env.WANTED_CONTACT_EMAIL!=='enabled'&&(['mailSend','mailCheck'].includes(body.action)||body.phone!=null||body.share!=null))return reply(403)
   if(market&&['mailSend','mailCheck'].includes(body.action)){
    const issue=body.action==='mailSend'
    const email=typeof body.email==='string'?body.email.trim().toLowerCase():''
@@ -134,18 +151,20 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
     (body.time!=null&&(typeof body.time!=='string'||body.time.length>40||!Number.isFinite(Date.parse(body.time))))))return reply(400)
   const history=market&&body.action==='history'
   const moderation=market&&['access','queue','moderate'].includes(body.action)
-  const rpc=archive?'archive':moderation?'moderation':history?'history':market&&['claim','points'].includes(body.action)?'points':chat?'chat_lang':market?'market':'profile'
+  const checkout=market&&['order','offer','browse','request','accept','publish','close','contact','swap','finish','review','report','photos'].includes(body.action)
+  const rpc=checkout?'checkout':archive?'archive':moderation?'moderation':history?'history':market&&['claim','points'].includes(body.action)?'points':chat?'chat_lang':market?'market':'profile'
   const r=await send('https://'+binding.project+'.supabase.co/rest/v1/rpc/wanted_mainnet_'+rpc,{
    ...opts,method:'POST',signal:AbortSignal.timeout(7000),headers:{apikey:key,'Content-Type':'application/json'},
-   body:JSON.stringify(archive?{subject,cursor_time:body.time??null,cursor_key:body.key??null}:history?{subject}:chat?{subject,conversation:body.id,content:body.content??null,lang:body.lang??null}:market?{subject,payload:body}:{subject,profile_name:edit?body.name.trim():null,job_title:edit?body.profession.trim():null})
+   body:JSON.stringify(checkout?{subject,payload:body,charge}:archive?{subject,cursor_time:body.time??null,cursor_key:body.key??null}:history?{subject}:chat?{subject,conversation:body.id,content:body.content??null,lang:body.lang??null}:market?{subject,payload:body}:{subject,profile_name:edit?body.name.trim():null,job_title:edit?body.profession.trim():null})
   })
   if(!r.ok)return reply([400,402,403,409].includes(r.status)?r.status:503)
   const result=await r.json()
   if(history){
    if(!Array.isArray(result))return reply(503)
    const address=env.WANTED_MAINNET_INCOMING_WALLET||''
-   return reply(200,{orders:result,enabled:false,recipient:/^G[A-Z2-7]{55}$/.test(address)?address.slice(0,5)+'…'+address.slice(-5):null})
+   return reply(200,{orders:result,enabled:charge,recipient:/^G[A-Z2-7]{55}$/.test(address)?address.slice(0,5)+'…'+address.slice(-5):null})
   }
+  if(checkout)return reply(200,{...result,charge,mailReady:env.WANTED_CONTACT_EMAIL==='enabled'&&!!env.RESEND_API_KEY&&!!env.WANTED_MAIL_FROM})
   return reply(200,market?result:{name:result.name,profession:result.profession})
  }catch{return reply(503)}
 }

@@ -1,5 +1,5 @@
 'use client'
-import {useState} from 'react'
+import {useEffect,useState} from 'react'
 import {languages,Lang,phrases,phraseFor,translator,translateLocal} from '../lib/chat-language'
 
 export type Message={source_lang?:Lang|null,mine:boolean,message_body:string,message_id:string,sent_at:string}
@@ -15,6 +15,12 @@ function Bubble({msg,en,source,target}:{msg:Message,en:boolean,source:Lang,targe
  const [status,setStatus]=useState<'idle'|'loading'|'failed'>('idle')
  const text=msg.message_body
  const phrase=phraseFor(text)
+ useEffect(()=>{
+  if(!msg.mine&&!phrase&&source!==target&&translator()){
+   const timer=setTimeout(()=>void translate(),150)
+   return ()=>clearTimeout(timer)
+  }
+ },[text,source,target,msg.mine,phrase])
  const translated=phrase?phrase[target]:result
  async function translate(){
    setStatus('loading')

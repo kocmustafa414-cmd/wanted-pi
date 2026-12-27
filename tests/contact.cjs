@@ -31,6 +31,24 @@ async function test(){
  await assert.rejects(call('a',post),{code:'PT402'})
  await db.exec("reset role;insert into wanted_mainnet.pi_orders(owner_id,purpose,units,payment_id,txid,paid_at) values(repeat('a',64),'listing_publish_v1',1,'mock',repeat('a',64),now());set role service_role")
  await call('a',post);await assert.rejects(call('a',post),{code:'PT402'})
+ const buy=async(p,on=true)=>(await db.query("select public.wanted_mainnet_checkout(repeat('b',64),$1,$2) as r",[JSON.stringify(p),on])).rows[0].r
+ const order={action:'order',product:'quote_v1'}
+ await assert.rejects(buy(order),{code:'42501'})
+ let offer
+ for(let i=0;i<5;i++){
+  const title='QA · Work '+i
+  const req=(await call('a',{action:'request',title,mode:'remote'})).requests.find(r=>r.title===title)
+  offer={action:'offer',id:req.id,price:'3'}
+  if(i<4)assert.equal((await buy(offer,false)).quoteFree,3-i)
+ }
+ await assert.rejects(buy(offer),{code:'PT402'})
+ await assert.rejects(buy(order,false),{code:'42501'})
+ const key=(await buy(order)).order
+ assert.equal((await buy(order)).order,key)
+ await db.exec("reset role;update wanted_mainnet.pi_orders set payment_id='quote',txid=repeat('b',64),paid_at=now() where purpose='quote_v1' and units=1000000;set role service_role")
+ assert.equal((await buy(offer)).quoteCredit,false)
+ await assert.rejects(buy(offer),{code:'PT402'})
+ console.log('PASS 5 free quotes and 0.1 Pi credit')
  console.log('PASS contacts, branch, free limit, single-use receipt')
  await db.close()
 }
