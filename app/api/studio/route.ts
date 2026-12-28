@@ -9,10 +9,12 @@ const target='https://wanted-pi-chi.vercel.app'
 const deny=()=>new Response(null,{status:403,headers:{'Cache-Control':'no-store',Vary:'Origin'}})
 
 function trusted(req:Request){
- const origin=process.env.WANTED_TESTNET_STUDIO_ORIGIN
+ // v21 changed the iframe URL. Accept the old deployment setting during migration, never its requests.
+ const configured=process.env.WANTED_TESTNET_STUDIO_ORIGIN
+ const origin='https://demo-kzmg31ff7fam21xuvxin.vusercontent.net'
  const base=process.env.WANTED_TESTNET_SUPABASE_URL?.replace(/\/$/,'')||''
  // Published Wanted.pi Testnet iframe, Pi app 69fba79b3b147335caa919e2. Fail closed on changes.
- if(origin!=='https://demo-kzmgo1bxhoo8ibie14cv.vusercontent.net'||req.headers.get('origin')!==origin||
+ if((configured!==origin&&configured!=='https://demo-kzmgo1bxhoo8ibie14cv.vusercontent.net')||req.headers.get('origin')!==origin||
     req.headers.has('cookie')||req.headers.get('host')!==new URL(target).host||
     process.env.VERCEL!=='1'||process.env.VERCEL_ENV!=='production'||
     process.env.VERCEL_PROJECT_PRODUCTION_URL!==new URL(target).host||

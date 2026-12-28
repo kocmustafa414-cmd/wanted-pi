@@ -1,7 +1,7 @@
 const ts=require('typescript'),fs=require('fs'),assert=require('node:assert/strict')
 require.extensions['.ts']=(m,file)=>m._compile(ts.transpile(fs.readFileSync(file,'utf8'),{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}),file)
 const api=require('../app/api/studio/route')
-const origin='https://demo-kzmgo1bxhoo8ibie14cv.vusercontent.net',host='wanted-pi-chi.vercel.app'
+const origin='https://demo-kzmg31ff7fam21xuvxin.vusercontent.net',previous='https://demo-kzmgo1bxhoo8ibie14cv.vusercontent.net',host='wanted-pi-chi.vercel.app'
 const env=process.env
 Object.assign(env,{VERCEL:'1',VERCEL_ENV:'production',VERCEL_PROJECT_PRODUCTION_URL:host,VERCEL_GIT_COMMIT_REF:'main',WANTED_TESTNET_SUPABASE_URL:'https://kwiedrlhjhkxvzrvwmjk.supabase.co',WANTED_TESTNET_STORAGE_KEY:'sb_secret_synthetic'})
 delete env.WANTED_TESTNET_STUDIO_ORIGIN
@@ -18,6 +18,9 @@ const run=(method='OPTIONS',resource='market',extra={},body='')=>api[method](new
  assert.equal((await run()).status,403)
  env.WANTED_TESTNET_STUDIO_ORIGIN='https://other.example.test'
  assert.equal((await run('OPTIONS','market',{origin:env.WANTED_TESTNET_STUDIO_ORIGIN})).status,403)
+ env.WANTED_TESTNET_STUDIO_ORIGIN=previous
+ assert.equal((await run('GET','examples',{origin:previous})).status,403)
+ assert.equal((await run('GET','examples')).status,200)
  env.WANTED_TESTNET_STUDIO_ORIGIN=origin
  assert.equal((await run('OPTIONS','market',{origin:'https://demo-kzmgcya1a2a90xr1r0hv.vusercontent.net'})).status,403)
  assert.equal((await run('OPTIONS','provider',{origin:'https://demo-kzml2tfpbl95ynjeg18u.vusercontent.net'})).status,403)
