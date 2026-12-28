@@ -1,4 +1,6 @@
 'use client';
+import {Discover,Film} from './discover'
+
 import {RewardProfile} from '../components/reward-profile'
 import {RewardBanner} from '../components/reward-banner'
 
@@ -405,6 +407,7 @@ export default function AppPage() {
   const [landingMenuOpen, setLandingMenuOpen] = useState(false);
   const rewardIntent=useRef(false)
   const profileIntent=useRef(false)
+  const [filterHome,setFilterHome]=useState('')
   const en=bookLang==='en'
   const [panel,setPanel]=useState<Panel|null>(null)
   function openPanel(kind:Panel){setLandingMenuOpen(false);setPanel(kind)}
@@ -934,7 +937,7 @@ export default function AppPage() {
               {landingMenuOpen?<X size={22}/>:<Menu size={23}/>}
             </button>
             {landingMenuOpen&&<nav id="landing-menu" aria-label="Wanted.pi Menü"
-              className="absolute inset-x-0 top-full mt-2 overflow-y-auto overscroll-contain rounded-3xl border border-[#d9e8e0] bg-white p-2 shadow-2xl">
+              className="wp-dark absolute inset-x-0 top-full mt-2 overflow-y-auto overscroll-contain rounded-3xl border border-[#d9e8e0] bg-white p-2 shadow-2xl">
                   <LandingMenuAction title={en?'Request a service':'Hizmet Al'} desc={en?'Find a professional':'Talep oluştur, usta bul'} emoji="🔎" onClick={()=>{setLandingMenuOpen(false);openEntry('buyer')}} />
                   <LandingMenuAction title={en?'Offer a service':'Hizmet Ver'} desc={en?'Quote on requests':'Teklif ver, iş bul'} emoji="💼" onClick={()=>{setLandingMenuOpen(false);openEntry('provider')}} />
                   <LandingMenuAction title={en?'White paper':'Beyaz Kâğıt'} desc={en?'Listings, services and trades':'İlanlar, hizmetler ve takas'} emoji="📖" onClick={()=>{setLandingMenuOpen(false);window.location.assign(en?'/whitepaper?lang=en':'/whitepaper')}} />
@@ -964,31 +967,14 @@ export default function AppPage() {
 
           {panel&&<MenuPanel kind={panel} lang={bookLang} status={piPaymentStatus} close={()=>{setPanel(null);landingToggle.current?.focus()}} payment={viewPayment}/>}
           <LandingWantedCenter />
-
-          <div className="grid gap-3">
-            <RewardBanner en={en} onClick={()=>{
+          <Discover en={en} query={filterHome} change={setFilterHome} go={key=>openEntry(key)}/>
+          <Listings filterHome={filterHome}/>
+          <RewardBanner en={en} onClick={()=>{
               rewardIntent.current=true
               window.scrollTo(0,0)
               setLandingMenuOpen(true)
             }}/>
-            <LandingRoleButton
-              title="Hizmet Al"
-              desc="Usta, uzman veya çalışan bul. Talep oluştur, teklifleri karşılaştır."
-              icon={<Search size={28} />}
-              tone="buyer"
-              onClick={() => { openEntry('buyer'); }}
-            />
-
-            <LandingRoleButton
-              title="Hizmet Ver"
-              desc="Profilini oluştur, işlere teklif ver, Pi destekli pazarda görünür ol."
-              icon={<Building2 size={28} />}
-              tone="provider"
-              onClick={() => { openEntry('provider'); }}
-            />
-          </div>
-
-          <Listings />
+          <Film en={en}/>
 
           <div className="grid grid-cols-3 gap-2 mt-3">
             <LandingMiniTrust label="Pi uyumlu" />

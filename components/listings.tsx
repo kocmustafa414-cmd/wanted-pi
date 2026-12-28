@@ -1,4 +1,5 @@
 'use client'
+import {matches} from '../app/discover'
 import {useEffect,useState} from 'react'
 import {Globe,ChevronDown,Map,Building2,Home,Car,Laptop,LayoutGrid,SlidersHorizontal} from 'lucide-react'
 import Link from 'next/link'
@@ -43,7 +44,7 @@ const categoryDetails = {
  all:['Tüm kategorilerde ara','Search across all categories','#EDFAF3','#08774D'],
 } as const
 
-export default function Listings(){
+export default function Listings({filterHome=""}:{filterHome?:string}){
  const {prefs,choose}=usePreferences()
  const [show,toggle]=useState(false)
  const {country,city,lang}=prefs
@@ -61,21 +62,13 @@ export default function Listings(){
     <label>{t.city}<select className={control} value={city} disabled={!country} onChange={e=>choose({city:e.target.value})}><option value="">{t.all}</option>{countries.find(c=>c[0]===country)?.[3].map(s=><option key={s}>{s}</option>)}</select></label>
     <label>{t.lang}<select className={control} value={lang} onChange={e=>choose({lang:e.target.value==='en'?'en':'tr'})}><option value="tr">Türkçe</option><option value="en">English</option></select></label>
    </div>}
-   <nav aria-label={t.categories} className="grid grid-cols-1 gap-3">
+   <nav aria-label={t.categories} className="wp-grid">
     {categories.map(c=>{
       const Icon=icons[c.icon]
-      const [tr,en,tint,ink]=categoryDetails[c.icon]
-      return <Link key={c.slug} href={'/ilanlar/'+c.slug} prefetch={false}
-        style={{backgroundImage:'linear-gradient(115deg,'+tint+',#fff 87%)',borderColor:ink+'33'}}
-        className="flex items-center min-h-[144px] gap-4 max-[370px]:gap-2 max-[370px]:p-3 rounded-[30px] border p-4 text-left shadow-[0_5px_16px_rgba(15,23,42,0.045)] transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-emerald-700 active:scale-[0.99]">
-        <span className="grid place-items-center shrink-0 size-16 rounded-3xl bg-white shadow-sm" style={{color:ink}}><Icon size={28} aria-hidden="true"/></span>
-        <span className="min-w-0 flex-1">
-          <strong className="block text-[clamp(20px,6.65vw,26px)] leading-tight font-black tracking-tight [overflow-wrap:anywhere]">{lang==='tr'?c.tr:c.en}</strong>
-          <span className="block mt-1 text-sm leading-snug text-[#526074]">{lang==='tr'?tr:en}</span>
-        </span>
-        <span className="grid place-items-center size-10 shrink-0 bg-white/90 rounded-full text-[#475467]"><ChevronDown size={22} aria-hidden="true" className="-rotate-90"/></span>
-      </Link>
+      const title=lang==='tr'?c.tr:c.en
+      return matches(title,filterHome)&&<Link key={c.slug} href={'/ilanlar/'+c.slug} prefetch={false}><Icon size={24}/>{title}</Link>
     })}
+    {!categories.some(c=>matches(lang==='tr'?c.tr:c.en,filterHome))&&<p>{lang==='tr'?'Eşleşen kategori yok':'No matching categories'}</p>}
    </nav>
  </section>
 }
