@@ -1,5 +1,5 @@
 'use client'
-import {Discover,matches} from './discover'
+import {Discover,matches as matchesHome} from './discover'
 
 import Credit from './credit'
 import {Contact,Phone} from './contact'
@@ -159,8 +159,8 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  <Discover en={en} query={filterHome} change={setFilterHome} go={navigate}/>
  <h2 className="font-bold">{en?'Categories':'Kategoriler'}</h2>
  <div className="wp-grid">
- {categories.slice(2).map(([key,label,Icon],i)=>matches(label+' '+hints[i+2],filterHome)&&<button type="button" key={key} onClick={()=>navigate(key)}><Icon size={24}/>{label}</button>)}
- {!categories.slice(2).some(([,label],i)=>matches(label+' '+hints[i+2],filterHome))&&<p>{en?'No matching categories':'Eşleşen kategori yok'}</p>}
+ {categories.slice(2).map(([key,label,Icon],i)=>matchesHome(label+' '+hints[i+2],filterHome)&&<button type="button" key={key} onClick={()=>navigate(key)}><Icon size={24}/>{label}</button>)}
+ {!categories.slice(2).some(([,label],i)=>matchesHome(label+' '+hints[i+2],filterHome))&&<p>{en?'No matching categories':'Eşleşen kategori yok'}</p>}
  </div>
  </>:<>
  <div className="flex justify-between"><button onClick={back}>{(en?'← Menu':'← Menü')}</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>{(en?'Refresh':'Yenile')}</button></div>
