@@ -1,4 +1,6 @@
 'use client'
+import {Discover,matches} from './discover'
+
 import Credit from './credit'
 import {Contact,Phone} from './contact'
 import {Picker,Gallery,queuePhotos,upload,type Batch} from './photos'
@@ -29,7 +31,7 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  const tabs=[['all',en?'My listings':'İlanlarım'],['buyer',en?'My requests':'Taleplerim'],['provider',en?'My quotes':'Tekliflerim']]
  const categories=categoriesFor(en)
  const hints=en?['Find a professional. Post a request and compare quotes.','Create your profile, find jobs and send quotes in the Pi marketplace.','Location, zoning and parcel details','Rooms, floor and area','Monthly rent and furnishings','Make, model and mileage','Phones, computers and accessories','Browse every category','Your conversations']:['Usta, uzman veya çalışan bul. Talep oluştur, teklifleri karşılaştır.','Profilini oluştur, işlere teklif ver, Pi destekli pazarda görünür ol.','Konum, imar ve parsel bilgileri','Oda sayısı, kat ve metrekare','Aylık kira ve eşya durumu','Marka, model ve kilometre','Telefon, bilgisayar ve aksesuar','Tüm kategorilerde ara','Görüşmelerini aç']
- const colors=['#fff7ed','#ecfdf5','#f0fdf4','#eff6ff','#fff7ed','#f5f3ff','#ecfeff','#ecfdf5','#eff6ff']
+ const [filterHome,setFilterHome]=useState('')
  const lang=en?'en':'tr'
  const [area,setArea]=useState<Region>(everywhere)
  const [place,setPlace]=useState<Region>({...everywhere,mode:'local'})
@@ -142,7 +144,7 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
   ['threads',categories[8][1],MessagesSquare,hints[8],'bg-sky-50 text-sky-700']
  ] as const
  return <>
- {menu&&<nav aria-label={en?'Shortcuts':'Kısayollar'} className="wanted-slide rounded-3xl bg-white p-3 shadow-sm">
+ {menu&&<nav aria-label={en?'Shortcuts':'Kısayollar'} className="wp-dark wanted-slide p-3 shadow-sm"><h2 className="wp-heading">{en?'SHORTCUTS':'KISAYOLLAR'}</h2>
  {shortcuts.map(([key,title,Icon,hint,color])=><button type="button" key={key} disabled={busy||locked||processing} onClick={()=>navigate(key)}
  className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition-colors active:bg-emerald-50 disabled:opacity-50">
  <span className={'rounded-2xl p-3 '+color}><Icon size={21}/></span>
@@ -153,7 +155,14 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  <div hidden={menu}><fieldset key={page} disabled={busy} className="wanted-slide mt-5 space-y-3 text-left min-w-0">
  {remaining>0&&<p role="status">{en?'Photos remaining':'Kalan fotoğraf'} · {remaining}</p>}
  {pending&&!busy&&<div role="alert">{en?'Listing published. Upload interrupted.':'İlan yayımlandı. Yükleme durdu.'} <button className={button} onClick={retryUpload}>{en?'Resume':'Devam et'} ({pending.files.length})</button> <button onClick={()=>resume(null)}>{en?'Cancel remaining':'Kalanları iptal et'}</button></div>}
- {!page?categories.map(([key,label,Icon],i)=><button key={key} style={{backgroundImage:'linear-gradient(115deg,'+colors[i]+',white)'}} className="min-h-36 rounded-3xl border border-slate-200 shadow-sm w-full flex items-center gap-3 p-4 text-left" onClick={()=>{navigate(key)}}><span className="shrink-0 rounded-3xl bg-white p-4 shadow-sm"><Icon size={30} className="text-emerald-700"/></span><span><strong className="block text-xl font-extrabold">{label}</strong><span className="text-sm text-slate-600">{hints[i]}</span></span><span className="ml-auto">›</span></button>):<>
+ {!page?<>
+ <Discover en={en} query={filterHome} change={setFilterHome} go={navigate}/>
+ <h2 className="font-bold">{en?'Categories':'Kategoriler'}</h2>
+ <div className="wp-grid">
+ {categories.slice(2).map(([key,label,Icon],i)=>matches(label+' '+hints[i+2],filterHome)&&<button type="button" key={key} onClick={()=>navigate(key)}><Icon size={24}/>{label}</button>)}
+ {!categories.slice(2).some(([,label],i)=>matches(label+' '+hints[i+2],filterHome))&&<p>{en?'No matching categories':'Eşleşen kategori yok'}</p>}
+ </div>
+ </>:<>
  <div className="flex justify-between"><button onClick={back}>{(en?'← Menu':'← Menü')}</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>{(en?'Refresh':'Yenile')}</button></div>
  <h2 className="text-xl font-bold">{screen==='panel'?(en?'My dashboard':'Panelim'):personal?(en?'My activity':'İşlemlerim'):categories.find(c=>c[0]===page)?.[1]}</h2>
  {personal&&<nav className="flex flex-wrap gap-1">{(screen==='panel'?[[ 'jobs',en?'Matching jobs':'Branşımdaki işler'],...tabs]:tabs).map(([key,title])=><button className="rounded-xl bg-white px-2 py-3 text-sm font-semibold aria-pressed:bg-emerald-800 aria-pressed:text-white" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);filter('');say('');if(screen==='panel')void run('browse',{},everywhere,key==='jobs'?'panel':'activity')}}>{title}</button>)}</nav>}

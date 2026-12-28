@@ -1,4 +1,6 @@
 'use client'
+import {Film} from './discover'
+
 import {UserRound,Share2,LogOut,Menu,X,ArrowRight} from 'lucide-react'
 import Archive from './archive'
 import Guide from './guide'
@@ -124,16 +126,6 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     </header>
     {!menu&&!page&&hero}
     {phase==='signed'&&!menu&&!page&&created&&<p className="mt-3 text-sm text-emerald-800">@{name} {en?'registered successfully.':'kaydı oluşturuldu.'}</p>}
-    {phase==='signed'&&!menu&&!page&&<button type="button" onClick={()=>{jump.current=true;setMenu(true)}} className="relative mt-3 flex min-h-28 w-full items-center gap-3 overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-700 via-teal-900 to-teal-950 p-3 text-left text-white shadow-md">
-      <span aria-hidden="true" className="absolute -right-14 -top-10 size-36 rounded-full border border-white/10 ring-8 ring-white/5"/>
-      <span aria-hidden="true" className="grid size-14 shrink-0 -rotate-12 place-items-center rounded-full border-2 border-yellow-200 bg-gradient-to-br from-yellow-100 via-amber-300 to-amber-600 text-3xl font-black text-amber-900 shadow-[0_3px_0_#a46013]"><span className="grid size-11 place-items-center rounded-full border border-amber-700/50">W</span></span>
-      <span className="relative text-xs leading-relaxed">
-       <span className="flex flex-wrap items-center gap-1.5"><strong className="text-base font-extrabold">{en?'Earn WANTED':'WANTED Kazan!'}</strong><span className="rounded-full border border-white/30 px-1.5 py-0.5 text-[9px] font-bold">MAINNET</span></span>
-       <span className="block">{en?'Complete your profile and post listings.':'Profilini oluştur, ilan ver.'}</span>
-       {en?'Earn up to ':''}<b className="text-amber-200">{en?'30 WANTED points':'30 WANTED puanına'}</b>{en?'.':' kadar kazan.'}
-       <span className="mt-1 flex items-center gap-1 text-sm font-bold text-amber-200">{en?'View tasks':'Görevleri Gör'} <ArrowRight size={15}/></span>
-      </span>
-    </button>}
     {phase==='checking' && (en?'Checking connection…':'Bağlantı kontrol ediliyor…')}
     {phase==='closed' && 'Mainnet girişi henüz etkinleştirilmedi. / Sign-in is not yet available.'}
     {phase==='sdk' && <>{(en?'Loading Pi…':'Pi yükleniyor…')}<Script src="https://sdk.minepi.com/pi-sdk.js"
@@ -144,7 +136,18 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     {(phase==='ready'||phase==='busy') && <button className="mt-5 w-full rounded-xl bg-emerald-800 px-5 py-3 text-white"
       disabled={phase==='busy'} onClick={login}>{phase==='busy'?(en?'Verifying…':'Doğrulanıyor…'):(en?'Sign in with Pi':'Pi ile giriş yap')}</button>}
     {phase==='signed' && <Market panelRequest={panelRequest} branch={branch} menu={menu} locked={writing} back={()=>setMenu(true)} page={page} open={key=>{setCreated(false);setError('');setMenu(false);open(key)}} en={en} services={services} token={token.current} logout={close}/>}
-    {phase==='signed' && menu && <section className="wanted-slide mt-3 space-y-3 rounded-3xl bg-white p-4 text-left shadow-sm"><details className="rounded-2xl bg-emerald-50 p-4"><summary className="flex items-center gap-3 cursor-pointer font-bold text-emerald-900 py-2"><UserRound size={20}/>{en?"My profile":"Profilim"} · @{name}</summary><form onSubmit={save} className="space-y-4 text-left">
+    {phase==='signed'&&!menu&&!page&&<button type="button" onClick={()=>{jump.current=true;setMenu(true)}} className="relative mt-3 flex min-h-28 w-full items-center gap-3 overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-700 via-teal-900 to-teal-950 p-3 text-left text-white shadow-md">
+      <span aria-hidden="true" className="absolute -right-14 -top-10 size-36 rounded-full border border-white/10 ring-8 ring-white/5"/>
+      <span aria-hidden="true" className="grid size-14 shrink-0 -rotate-12 place-items-center rounded-full border-2 border-yellow-200 bg-gradient-to-br from-yellow-100 via-amber-300 to-amber-600 text-3xl font-black text-amber-900 shadow-[0_3px_0_#a46013]"><span className="grid size-11 place-items-center rounded-full border border-amber-700/50">W</span></span>
+      <span className="relative text-xs leading-relaxed">
+       <span className="flex flex-wrap items-center gap-1.5"><strong className="text-base font-extrabold">{en?'Earn WANTED':'WANTED Kazan!'}</strong><span className="rounded-full border border-white/30 px-1.5 py-0.5 text-[9px] font-bold">MAINNET</span></span>
+       <span className="block">{en?'Complete your profile and post listings.':'Profilini oluştur, ilan ver.'}</span>
+       {en?'Earn up to ':''}<b className="text-amber-200">{en?'30 WANTED points':'30 WANTED puanına'}</b>{en?'.':' kadar kazan.'}
+       <span className="mt-1 flex items-center gap-1 text-sm font-bold text-amber-200">{en?'View tasks':'Görevleri Gör'} <ArrowRight size={15}/></span>
+      </span>
+    </button>}
+    {!page&&!menu&&<Film en={en}/>}
+    {phase==='signed' && menu && <section className="wp-dark wanted-slide mt-3 space-y-3 rounded-3xl bg-white p-4 text-left shadow-sm"><h2 className="wp-heading">{en?'MY ACCOUNT':'HESABIM'}</h2><details className="rounded-2xl bg-emerald-50 p-4"><summary className="flex items-center gap-3 cursor-pointer font-bold text-emerald-900 py-2"><UserRound size={20}/>{en?"My profile":"Profilim"} · @{name}</summary><form onSubmit={save} className="space-y-4 text-left">
       <fieldset disabled={writing} className="space-y-3">
         <label className="block">{en?'Offer services · Specialty':'Hizmet ver · Uzmanlık alanım'}
           <select className="block w-full rounded-xl border bg-white p-3" value={profession} onChange={e=>{setProfession(e.target.value);setSaved(false)}}>
