@@ -33,3 +33,11 @@
 .wp-dark details[open] svg{color:#08735a}
 .wp-heading{font-size:12px;letter-spacing:1.6px;font-weight:800;text-align:left;padding:8px;color:#ffda86}
 @media(max-width:350px){.wp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wp-grid>*:last-child:nth-child(3n+1){grid-column:auto;flex-direction:column}}
+
+.wp-film video{display:block;object-fit:contain}
+.wp-film>div button{display:grid;place-items:center;width:40px;height:40px;color:white}
+.wp-film>div{padding-block:5px}
+#landing-menu.wp-dark .wp-account-row{color:#fff;border-bottom:1px solid #69e9cf42;border-radius:12px}
+#landing-menu.wp-dark .wp-account-row small{color:#c1f3e8}
+#landing-menu.wp-dark .wp-account-row:is(:hover,:focus-visible){background:#ffffff14}
+#landing-menu.wp-dark>button svg{stroke:#91ffe0}

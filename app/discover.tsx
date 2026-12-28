@@ -4,14 +4,14 @@ import {Play, Search, Briefcase, ArrowUpRight, X} from 'lucide-react'
 import './discover.css'
 
 export function Film({en}:{en:boolean}){
- const [active,setActive]=useState(false)
+ const [mode,setMode]=useState<'preview'|'closed'|'play'>('preview')
  const title=en?'Meet Wanted.pi':'Wanted.pi’yi keşfet'
  return <section className="wp-film" aria-label={title}>
- {active ? <>
- <div><strong>{title}</strong><button type="button" aria-label={en?'Close video':'Videoyu kapat'} onClick={()=>setActive(false)}><X size={20}/></button></div>
- <video playsInline controls autoPlay aria-label={title} src="/wanted-intro.mp4"/>
+ {mode!=='closed' ? <>
+ <div><strong>{title}</strong><button type="button" aria-label={en?'Close video':'Videoyu kapat'} onClick={()=>setMode('closed')}><X size={20}/></button></div>
+ <video playsInline controls autoPlay={mode==='play'} preload="metadata" aria-label={title} src="/wanted-intro.mp4#t=0.1"/>
  <a href="https://youtu.be/JLx8Bta9RpQ" target="_blank" rel="noopener noreferrer">{en?'Watch on YouTube':'YouTube’da izle'} ↗</a>
- </> : <button type="button" className="wp-play" onClick={()=>setActive(true)}>
+ </> : <button type="button" className="wp-play" onClick={()=>setMode('play')}>
  <span><Play size={19} fill="currentColor"/></span>
  <strong>{title}<small>{en?'Watch the film · Turkish subtitles':'Tanıtımı izle · Türkçe altyazılı'}</small></strong><b>2:00</b>
  </button>}

@@ -36,7 +36,7 @@ export function RewardProfile({en,login,startTasks,edit}:{en:boolean,login:()=>P
   finally{clearTimeout(timer);wait(false);lock.current=false}
  }
  return <>{['profile','tasks'].map(key=><div key={key}>
-  <button ref={key==='tasks'?heading:undefined} type="button" className="flex w-full items-center gap-3 px-2 py-2 text-left text-slate-900" aria-expanded={tab===key} onClick={()=>open(tab===key?'':key)}>
+  <button ref={key==='tasks'?heading:undefined} type="button" className="wp-account-row flex w-full items-center gap-3 px-2 py-2 text-left text-slate-900" aria-expanded={tab===key} onClick={()=>open(tab===key?'':key)}>
    <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-50 font-black text-emerald-800">{key==='profile'?'👤':'W'}</span>
    <span className="flex-1"><strong className="block text-sm">{key==='profile'?t('Profilim','My profile'):t('WANTED ödülleri','WANTED rewards')}</strong>
    <small className="block text-slate-600">{key==='profile'?t('Puanlarım ve hareketlerim','Points and activity'):t('Görevler ve Claim','Tasks and claims')}</small></span>{tab===key?'⌃':'›'}
