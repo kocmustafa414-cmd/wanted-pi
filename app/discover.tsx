@@ -5,17 +5,25 @@ import './discover.css'
 
 export function Film({en}:{en:boolean}){
  const [mode,setMode]=useState<'preview'|'closed'|'play'>('preview')
- const title=en?'Meet Wanted.pi':'Wanted.pi’yi keşfet'
- return <section className="wp-film" aria-label={title}>
+ const [demo,selectDemo]=useState(false)
+ const title=demo?(en?'Services and listings':'Hizmetler ve ilanlar'):(en?'Meet Wanted.pi':'Wanted.pi’yi keşfet')
+ const youtube=demo?'':'https://youtu.be/JLx8Bta9RpQ'
+ return <><div role="group" aria-label={en?'Videos':'Videolar'} className="mt-4 grid grid-cols-2 gap-2">
+ {[false,true].map(item=><button type="button" key={String(item)} aria-pressed={demo===item} onClick={()=>{if(item!==demo||mode==='closed'){selectDemo(item);setMode('preview')}}}
+ className={'rounded-2xl px-2 py-3 text-sm font-bold shadow-sm '+(demo===item?'bg-emerald-900 text-white':'bg-white text-emerald-900')}>
+ {item?(en?'App demo':'Uygulama turu'):(en?'Our story':'Hikâyemiz')} · {item?'2:30':'2:00'}
+ </button>)}</div>
+ <section className="wp-film" aria-label={title}>
  {mode!=='closed' ? <>
  <div><strong>{title}</strong><button type="button" aria-label={en?'Close video':'Videoyu kapat'} onClick={()=>setMode('closed')}><X size={20}/></button></div>
- <video playsInline controls autoPlay={mode==='play'} preload="metadata" aria-label={title} src="/wanted-intro.mp4#t=0.1"/>
- <a href="https://youtu.be/JLx8Bta9RpQ" target="_blank" rel="noopener noreferrer">{en?'Watch on YouTube':'YouTube’da izle'} ↗</a>
+ <video key={String(demo)} style={demo?{aspectRatio:"9/16",maxHeight:"70vh",width:"100%",objectFit:"contain",background:"#002b30"}:undefined} playsInline controls autoPlay={mode==='play'} preload="metadata" aria-label={title} src={demo?"/wanted-tour.mp4#t=0.1":"/wanted-intro.mp4#t=0.1"}/>
+ {demo&&<p className="px-4 pt-2 text-xs text-white">{en?'Testnet demo · Features and limits may vary.':'Testnet örneği · Özellikler ve sınırlar değişebilir.'}</p>}
+ {youtube&&<a href={youtube} target="_blank" rel="noopener noreferrer">{en?'Watch on YouTube':'YouTube’da izle'} ↗</a>}
  </> : <button type="button" className="wp-play" onClick={()=>setMode('play')}>
  <span><Play size={19} fill="currentColor"/></span>
- <strong>{title}<small>{en?'Watch the film · Turkish subtitles':'Tanıtımı izle · Türkçe altyazılı'}</small></strong><b>2:00</b>
+ <strong>{title}<small>{demo?(en?'English subtitles':'İngilizce altyazılı'):en?'Watch the film · Turkish subtitles':'Tanıtımı izle · Türkçe altyazılı'}</small></strong><b>{demo?'2:30':'2:00'}</b>
  </button>}
- </section>
+ </section></>
 }
 
 import {matches} from '../lib/home-search'
