@@ -7,7 +7,7 @@ export function Film({en}:{en:boolean}){
  const [mode,setMode]=useState<'preview'|'closed'|'play'>('preview')
  const [demo,selectDemo]=useState(false)
  const title=demo?(en?'Services and listings':'Hizmetler ve ilanlar'):(en?'Meet Wanted.pi':'Wanted.pi’yi keşfet')
- const youtube=demo?'':'https://youtu.be/JLx8Bta9RpQ'
+ const youtube=demo?'https://youtube.com/shorts/PKsJLcW2Iu8':'https://youtu.be/JLx8Bta9RpQ'
  return <><div role="group" aria-label={en?'Videos':'Videolar'} className="mt-4 grid grid-cols-2 gap-2">
  {[false,true].map(item=><button type="button" key={String(item)} aria-pressed={demo===item} onClick={()=>{if(item!==demo||mode==='closed'){selectDemo(item);setMode('preview')}}}
  className={'rounded-2xl px-2 py-3 text-sm font-bold shadow-sm '+(demo===item?'bg-emerald-900 text-white':'bg-white text-emerald-900')}>
