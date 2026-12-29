@@ -1,4 +1,5 @@
 'use client'
+import {appendText} from '../lib/drafts'
 import {useEffect,useState} from 'react'
 import {languages,Lang,phrases,phraseFor,translator,translateLocal} from '../lib/chat-language'
 
@@ -37,6 +38,7 @@ function Bubble({msg,en,source,target}:{msg:Message,en:boolean,source:Lang,targe
 }
 export default function Conversation({messages,en,send}:{messages:Message[],en:boolean,send:(body:string,lang:Lang)=>Promise<boolean>}){
  const [draft,write]=useState('')
+ const [full,setFull]=useState(false)
  const [peer,choose]=useState<Lang>(en?'tr':'en')
  const [lang,setLang]=useState<Lang>(en?'en':'tr')
  const zh=lang==='zh'
@@ -47,12 +49,13 @@ export default function Conversation({messages,en,send}:{messages:Message[],en:b
   <p className="text-xs text-slate-600">{zh?(translator()?'设备可能需要下载语言包。':'此浏览器仅支持常用语翻译。'):translator()?(en?'On-device translation may download a language pack.':'Cihazda çeviri için dil paketi indirilebilir.'):(en?'This browser supports quick phrases only. Other messages stay in their original language.':'Bu tarayıcıda yalnızca hazır mesajlar çevrilir. Diğer mesajlar özgün dilinde kalır.')}</p>
   <div className="space-y-2" role="log">{[...messages].reverse().map(msg=><Bubble key={msg.message_id+peer+lang} msg={msg} en={en} source={msg.source_lang||peer} target={lang}/>)}</div>
   <form className="space-y-2" onSubmit={async e=>{e.preventDefault();if(draft.trim()&&await send(draft.trim(),lang))write('')}}>
-   <select className="w-full rounded-xl border bg-white p-3" value="" aria-label={en?'Quick phrase':'Hazır mesaj'} onChange={e=>{if(e.target.value)write(e.target.value)}}>
+   <select className="w-full rounded-xl border bg-white p-3" value="" aria-label={en?'Quick phrase':'Hazır mesaj'} onChange={e=>{if(e.target.value){const next=appendText(draft,e.target.value,2000);setFull(next===null);if(next!==null)write(next)}}}>
     <option value="">{zh?'选择常用语':en?'Choose a quick phrase':'Hazır mesaj seç'}</option>
     {phrases.map(row=><option value={row[lang]} key={row.en}>{row[lang]}</option>)}
    </select>
+   {full&&<p role="alert">{zh?'请先缩短消息。':en?'Shorten your message first.':'Önce mesajı kısalt.'}</p>}
    {phrase&&<p className="text-sm">{phrase[lang]}</p>}
-   <textarea dir="auto" className="w-full rounded-xl border p-3 bg-white" value={draft} onChange={e=>write(e.target.value)} maxLength={2000} placeholder={zh?'消息':en?'Message':'Mesajın'}/>
+   <textarea dir="auto" className="w-full rounded-xl border p-3 bg-white" value={draft} onChange={e=>{setFull(false);write(e.target.value)}} maxLength={2000} placeholder={zh?'消息':en?'Message':'Mesajın'}/>
    <button disabled={!draft.trim()} className="w-full rounded-xl bg-emerald-800 py-3 text-white font-bold disabled:opacity-50">{zh?'发送':en?'Send':'Gönder'}</button>
   </form>
  </section>

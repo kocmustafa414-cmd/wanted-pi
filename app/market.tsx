@@ -1,6 +1,7 @@
 'use client'
 import {Discover,matches as matchesHome} from './discover'
 
+import Drafts from './drafts'
 import Credit from './credit'
 import {Contact,Phone} from './contact'
 import {Picker,Gallery,queuePhotos,upload,type Batch} from './photos'
@@ -226,7 +227,7 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  <label className="block">{en?'Swap for (optional)':'Takas karşılığı (isteğe bağlı)'}
  <input className={input} name="exchange" maxLength={300} placeholder={en?'Item or service, delivery area':'Ürün veya hizmet, teslim bölgesi'}/></label>
  <Picker en={en} images={images} change={setImages} onBusy={processPhoto}/>
- <textarea name="description" className={input} required maxLength={4000} placeholder={(en?'Description':'Açıklama')}/>{price}
+ <textarea name="description" className={input} required maxLength={4000} placeholder={(en?'Description':'Açıklama')}/><Drafts category={page} en={en}/>{price}
  <p>{(en?'Visible to members. Omit private details.':'Üyelere görünür. Kişisel bilgi ekleme.')}</p><button disabled={processing||!!pending} className={button}>{(en?'Publish listing':'İlanı yayımla')}</button></form></details>}
  {!listings?.length&&<p>{(en?'No matching listings.':'Eşleşen ilan yok.')}</p>}
  {listings?.map(l=><article className={card} key={l.id}>{(l.has_photos||l.mine)&&<Gallery id={l.id} title={l.title} en={en} mine={l.mine} has={!!l.has_photos} token={token} refresh={()=>{void run('browse')}}/>}<strong>{l.title} · {l.price} Pi</strong><p>{areaText(l)||l.location}</p><p>{l.description}</p><Phone value={l.phone} en={en}/>{!l.mine&&<><Reputation item={l} en={en}/><Report item={l} kind="listing" run={run} en={en}/></>}
@@ -236,7 +237,7 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  {!l.mine&&<details><summary>{en?'Propose a swap':'Takas öner'}</summary>
  <form onSubmit={form('swap',l.id)} className="space-y-2">
  <p className="text-xs">{en?'Discuss shipping and customs before agreeing. This sends a private message only.':'Anlaşmadan önce kargo ve gümrük koşullarını konuşun. Öneri yalnızca özel mesaj olarak gönderilir.'}</p>
- <textarea name="proposal" className={input} required maxLength={1000} placeholder={en?'Your offer and shipping country':'Teklifin ve gönderim ülkesi'}/>
+ <textarea name="proposal" className={input} required maxLength={1000} placeholder={en?'Your offer and shipping country':'Teklifin ve gönderim ülkesi'}/><Drafts category="swap" en={en}/>
  <button className={button}>{en?'Send proposal':'Öneriyi gönder'}</button>
  </form></details>}
  </section>}<button className={button} onClick={()=>{if(l.mine&&l.has_photos&&!window.confirm(en?'Close this listing and remove its photos?':'İlan kapatılacak ve fotoğrafları silinecek. Devam edilsin mi?'))return;void run(l.mine?'close':'contact',{id:l.id})}}>{l.mine?(en?'Close listing':'İlanı kapat'):(en?'Message seller':'Mesaj yaz')}</button></article>)}

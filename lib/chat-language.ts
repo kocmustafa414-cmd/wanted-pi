@@ -1,6 +1,10 @@
 export const languages={tr:'Türkçe',en:'English',zh:'中文'}
 export type Lang=keyof typeof languages
 export const phrases:Record<Lang,string>[]=[
+ {tr:'Merhaba, teklifinizle ilgileniyorum. İşe ne zaman başlayabilirsiniz?',en:'Hello, I’m interested in your offer. When could you start?',zh:'您好，我对您的报价感兴趣。您什么时候可以开始？'},
+ {tr:'Fiyata malzeme ve ulaşım dahil mi?',en:'Does the price include materials and travel?',zh:'价格包含材料费和交通费吗？'},
+ {tr:'Teslimat tarihi ve masrafları hakkında bilgi verebilir misiniz?',en:'Could you share the delivery date and costs?',zh:'可以告知交货日期和费用吗？'},
+ {tr:'Daireyi görmek için ne zaman randevu alabilirim?',en:'When can I arrange a viewing of the apartment?',zh:'我什么时候可以预约看房？'},
   {
     "tr": "Merhaba, ilan hâlâ geçerli mi?",
     "en": "Hi, is this still available?",
