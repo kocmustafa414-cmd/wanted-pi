@@ -1,7 +1,7 @@
 'use client'
 import {Film} from './discover'
 
-import {UserRound,Share2,LogOut,Menu,X,ArrowRight} from 'lucide-react'
+import {Home,UserRound,Share2,LogOut,Menu,X,ArrowRight} from 'lucide-react'
 import Archive from './archive'
 import Guide from './guide'
 import Moderation from './moderation'
@@ -33,7 +33,24 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
   const jump=useRef(false)
   const [menu,setMenu]=useState(false)
   const [created,setCreated]=useState(false)
+  const [filterHome,setFilterHome]=useState('')
+  function goHome(){
+    setMenu(false);open('');setFilterHome('');setError('');setCreated(false);jump.current=false
+    window.scrollTo(0,0)
+  }
   const [page,open]=useState('')
+  useEffect(()=>{
+    if(phase!=='signed')return
+    const pop=()=>goHome()
+    window.addEventListener('popstate',pop)
+    return ()=>window.removeEventListener('popstate',pop)
+  },[phase])
+  useEffect(()=>{
+    if(phase!=='signed')return
+    if(menu||page){
+      if(!history.state?.wantedMarket)history.pushState({wantedMarket:true},'',location.href)
+    }else if(history.state?.wantedMarket)history.back()
+  },[menu,page,phase])
   useEffect(()=>{window.scrollTo(0,0)},[menu,page,phase])
   useEffect(()=>{
     if(menu&&jump.current&&rewards.current){
@@ -118,7 +135,8 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
   }
   return <div className="mt-3 text-center" aria-live="polite">
     <header className="mb-5 flex items-center gap-2">
-    <strong className="truncate rounded-full bg-white px-2.5 py-2 text-xs font-extrabold text-emerald-800 shadow-sm">{menu||page?'@'+name:en?'Pi + Web3 services':'Pi + Web3 hizmet pazarı'}</strong>
+    {phase==='signed'&&<button type="button" onClick={goHome} disabled={writing} aria-label={en?'Home':'Ana sayfa'} className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white text-emerald-800 shadow-sm"><Home size={21}/></button>}
+    <strong className="min-w-0 truncate rounded-full bg-white px-2.5 py-2 text-xs font-extrabold text-emerald-800 shadow-sm">{phase==='signed'?'@'+name:en?'Pi + Web3 services':'Pi + Web3 hizmet pazarı'}</strong>
     {language}
     {phase==='signed'&&<>
       <button type="button" aria-label={en?'Menu':'Menü'} aria-expanded={menu} disabled={writing} onClick={()=>{setShareNote('');setError('');setMenu(!menu)}} className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white text-emerald-800 shadow-sm">{menu?<X/>:<Menu/>}</button>
@@ -135,7 +153,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     {error && <p role="alert">{error}</p>}
     {(phase==='ready'||phase==='busy') && <button className="mt-5 w-full rounded-xl bg-emerald-800 px-5 py-3 text-white"
       disabled={phase==='busy'} onClick={login}>{phase==='busy'?(en?'Verifying…':'Doğrulanıyor…'):(en?'Sign in with Pi':'Pi ile giriş yap')}</button>}
-    {phase==='signed' && <Market panelRequest={panelRequest} branch={branch} menu={menu} locked={writing} back={()=>setMenu(true)} page={page} open={key=>{setCreated(false);setError('');setMenu(false);open(key)}} en={en} services={services} token={token.current} logout={close}/>}
+    {phase==='signed' && <Market panelRequest={panelRequest} branch={branch} menu={menu} locked={writing} filterHome={filterHome} setFilterHome={setFilterHome} back={goHome} page={page} open={key=>{setCreated(false);setError('');setMenu(false);setFilterHome('');open(key)}} en={en} services={services} token={token.current} logout={close}/>}
     {phase==='signed'&&!menu&&!page&&<button type="button" onClick={()=>{jump.current=true;setMenu(true)}} className="relative mt-3 flex min-h-28 w-full items-center gap-3 overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-700 via-teal-900 to-teal-950 p-3 text-left text-white shadow-md">
       <span aria-hidden="true" className="absolute -right-14 -top-10 size-36 rounded-full border border-white/10 ring-8 ring-white/5"/>
       <span aria-hidden="true" className="grid size-14 shrink-0 -rotate-12 place-items-center rounded-full border-2 border-yellow-200 bg-gradient-to-br from-yellow-100 via-amber-300 to-amber-600 text-3xl font-black text-amber-900 shadow-[0_3px_0_#a46013]"><span className="grid size-11 place-items-center rounded-full border border-amber-700/50">W</span></span>

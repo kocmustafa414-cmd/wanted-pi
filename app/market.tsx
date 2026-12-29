@@ -1,5 +1,6 @@
 'use client'
-import {Discover,matches as matchesHome} from './discover'
+import {Discover,actionMatch} from './discover'
+import {matches as matchesHome,serviceMatch,categoryWords} from '../lib/home-search'
 
 import Drafts from './drafts'
 import Credit from './credit'
@@ -23,7 +24,7 @@ type Board={mailReady:boolean,charge:boolean,quoteFree:number,quoteCredit:boolea
 const input='w-full p-3 border border-slate-300 rounded-xl bg-white text-slate-900'
 const button='rounded-xl bg-emerald-800 text-white px-4 py-3 font-semibold disabled:opacity-50'
 const card='rounded-2xl border border-slate-200 bg-white p-4 space-y-3 break-words'
-export default function Market({panelRequest,branch,menu,locked,back,services,token,logout,en,page:screen,open}:{panelRequest:number,branch:string,menu:boolean,locked:boolean,back:()=>void,page:string,open:(key:string)=>void,en:boolean,services:string[],token:string,logout:()=>void}){
+export default function Market({filterHome,setFilterHome,panelRequest,branch,menu,locked,back,services,token,logout,en,page:screen,open}:{filterHome:string,setFilterHome:(value:string)=>void,panelRequest:number,branch:string,menu:boolean,locked:boolean,back:()=>void,page:string,open:(key:string)=>void,en:boolean,services:string[],token:string,logout:()=>void}){
  useEffect(()=>{if(panelRequest)navigate('panel')},[panelRequest])
  const personal=screen==='activity'||screen==='panel'
  const [version,resetContact]=useState(0)
@@ -32,7 +33,7 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  const tabs=[['all',en?'My listings':'İlanlarım'],['buyer',en?'My requests':'Taleplerim'],['provider',en?'My quotes':'Tekliflerim']]
  const categories=categoriesFor(en)
  const hints=en?['Find a professional. Post a request and compare quotes.','Create your profile, find jobs and send quotes in the Pi marketplace.','Location, zoning and parcel details','Rooms, floor and area','Monthly rent and furnishings','Make, model and mileage','Phones, computers and accessories','Browse every category','Your conversations']:['Usta, uzman veya çalışan bul. Talep oluştur, teklifleri karşılaştır.','Profilini oluştur, işlere teklif ver, Pi destekli pazarda görünür ol.','Konum, imar ve parsel bilgileri','Oda sayısı, kat ve metrekare','Aylık kira ve eşya durumu','Marka, model ve kilometre','Telefon, bilgisayar ve aksesuar','Tüm kategorilerde ara','Görüşmelerini aç']
- const [filterHome,setFilterHome]=useState('')
+
  const lang=en?'en':'tr'
  const [area,setArea]=useState<Region>(everywhere)
  const [place,setPlace]=useState<Region>({...everywhere,mode:'local'})
@@ -56,8 +57,9 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  const [images,setImages]=useState<string[]>([])
  const [processing,processPhoto]=useState(false)
  const [service,choose]=useState('')
- function navigate(key:string){
-  setImages([]);setTab(key==='panel'?'jobs':'all');choose('')
+ function navigate(key:string,selected=''){
+  setFilterHome('')
+  setImages([]);setTab(key==='panel'?'jobs':'all');choose(selected)
   select('');show([]);say('')
   if(!key){open('');return}
   open(key);swapFilter(false);set(undefined);filter('');setArea(everywhere);apply(everywhere);setPlace({...everywhere,mode:'local'});run('browse',{},everywhere,key)
@@ -131,7 +133,10 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  const labelFor=(key:string)=>en?serviceNames[key]||key:key
  const normalize=(value:string)=>value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i')
  const matches=(value:string)=>normalize(value).includes(normalize(search))
- const options=services.filter(key=>matches(key)||matches(serviceNames[key]||''))
+ const results=!page&&filterHome.trim()?services.filter(key=>serviceMatch(key,serviceNames[key]||'',filterHome)):[]
+ const visibleCategories=categories.slice(2).filter(([key,label],i)=>matchesHome([label,hints[i+2],categoryWords[key]].join(' '),filterHome))
+ const hasActions=[0,1].some(i=>actionMatch(i,en,filterHome))
+ const options=services.filter(key=>serviceMatch(key,serviceNames[key]||'',search))
  const requests=board?.requests.filter(r=>r.mine===buyer&&(buyer||(
    service?r.title.startsWith(service+' · '):matches(r.title)||matches(localTitle(r.title))
  )))||[]
@@ -157,14 +162,15 @@ export default function Market({panelRequest,branch,menu,locked,back,services,to
  {remaining>0&&<p role="status">{en?'Photos remaining':'Kalan fotoğraf'} · {remaining}</p>}
  {pending&&!busy&&<div role="alert">{en?'Listing published. Upload interrupted.':'İlan yayımlandı. Yükleme durdu.'} <button className={button} onClick={retryUpload}>{en?'Resume':'Devam et'} ({pending.files.length})</button> <button onClick={()=>resume(null)}>{en?'Cancel remaining':'Kalanları iptal et'}</button></div>}
  {!page?<>
- <Discover en={en} query={filterHome} change={setFilterHome} go={navigate}/>
+ <Discover en={en} query={filterHome} change={setFilterHome} go={navigate} results={results} labelFor={labelFor}/>
+ {visibleCategories.length>0&&<>
  <h2 className="font-bold">{en?'Categories':'Kategoriler'}</h2>
  <div className="wp-grid">
- {categories.slice(2).map(([key,label,Icon],i)=>matchesHome(label+' '+hints[i+2],filterHome)&&<button type="button" key={key} onClick={()=>navigate(key)}><Icon size={24}/>{label}</button>)}
- {!categories.slice(2).some(([,label],i)=>matchesHome(label+' '+hints[i+2],filterHome))&&<p>{en?'No matching categories':'Eşleşen kategori yok'}</p>}
- </div>
+ {visibleCategories.map(([key,label,Icon])=><button type="button" key={key} onClick={()=>navigate(key)}><Icon size={24}/>{label}</button>)}
+ </div></>}
+ {!results.length&&!visibleCategories.length&&!hasActions&&<p role="status">{en?'No matches':'Eşleşme bulunamadı'} · <button type="button" className="underline" onClick={()=>setFilterHome('')}>{en?'Clear search':'Aramayı temizle'}</button></p>}
  </>:<>
- <div className="flex justify-between"><button onClick={back}>{(en?'← Menu':'← Menü')}</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>{(en?'Refresh':'Yenile')}</button></div>
+ <div className="flex justify-between"><button onClick={back}>{(en?'← Home':'← Ana sayfa')}</button><button onClick={()=>thread?run('chat',{id:thread}):run('browse')}>{(en?'Refresh':'Yenile')}</button></div>
  <h2 className="text-xl font-bold">{screen==='panel'?(en?'My dashboard':'Panelim'):personal?(en?'My activity':'İşlemlerim'):categories.find(c=>c[0]===page)?.[1]}</h2>
  {personal&&<nav className="flex flex-wrap gap-1">{(screen==='panel'?[[ 'jobs',en?'Matching jobs':'Branşımdaki işler'],...tabs]:tabs).map(([key,title])=><button className="rounded-xl bg-white px-2 py-3 text-sm font-semibold aria-pressed:bg-emerald-800 aria-pressed:text-white" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);filter('');say('');if(screen==='panel')void run('browse',{},everywhere,key==='jobs'?'panel':'activity')}}>{title}</button>)}</nav>}
  {!personal&&categories.slice(2,8).some(([key])=>page===key)&&<nav className="flex gap-2 overflow-x-auto pb-2" aria-label={en?'Categories':'Kategoriler'}>
