@@ -25,6 +25,13 @@ const run=(method='OPTIONS',resource='market',extra={},body='')=>api[method](new
  assert.equal((await run('OPTIONS','market',{origin:'https://demo-kzmgcya1a2a90xr1r0hv.vusercontent.net'})).status,403)
  assert.equal((await run('OPTIONS','provider',{origin:'https://demo-kzml2tfpbl95ynjeg18u.vusercontent.net'})).status,403)
  assert.equal((await run('OPTIONS','provider',{origin:'https://demo-kzmnn42wpjozpuojp75a.vusercontent.net'})).status,403)
+ const alternate='https://demo-kzmlob03jluteaht1hdt.vusercontent.net'
+ for(const resource of ['market','provider','examples']){
+  const check=await run('OPTIONS',resource,{origin:alternate,'access-control-request-method':resource==='examples'?'GET':'POST'})
+  assert.equal(check.status,204)
+  assert.equal(check.headers.get('access-control-allow-origin'),alternate)
+ }
+ assert.equal((await run('OPTIONS','market',{origin:alternate+'.example.org'})).status,403)
  const ok=await run()
  assert.equal(ok.status,204)
  assert.equal(ok.headers.get('access-control-allow-origin'),origin)
