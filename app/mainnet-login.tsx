@@ -109,6 +109,8 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
   const [panelRequest,showPanel]=useState(0)
   const [branch,persist]=useState('')
   const [profession,setProfession]=useState('')
+  const [photoBusy,setPhotoBusy]=useState(false)
+  const editor=useRef<HTMLDialogElement>(null)
   const documentInput=useRef<HTMLInputElement>(null)
   const [details,setDetails]=useState<Record<string,string>>({})
   const [saved,setSaved]=useState(false)
@@ -125,7 +127,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
   }
   async function save(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault()
-    if(writing || !name.trim() || !token.current)return
+    if(writing || photoBusy || !name.trim() || !token.current)return
     setWriting(true)
     setSaved(false)
     setError('')
@@ -220,10 +222,19 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
       </span>
     </button>}
     {!page&&!menu&&<Film en={en}/>}
-    {phase==='signed' && menu && <section className="wp-dark wanted-slide mt-3 space-y-3 rounded-3xl bg-white p-4 text-left shadow-sm"><h2 className="wp-heading">{en?'MY ACCOUNT':'HESABIM'}</h2><details className="rounded-2xl bg-emerald-50 p-4"><summary className="flex items-center gap-3 cursor-pointer font-bold text-emerald-900 py-2"><UserRound size={20}/>{en?"My profile":"Profilim"} · @{name}</summary><form onSubmit={save} className="space-y-4 text-left">
-      <fieldset disabled={writing} className="space-y-3">
-        <ProviderFields services={services} en={en} job={profession} value={details}
-          choose={job=>{if(job!==profession){setDetails(({scope,specialty,bio,...common})=>common);setProfession(job);setSaved(false);setError('')}}}
+    {phase==='signed' && menu && <section className="wp-dark wanted-slide mt-3 space-y-3 rounded-3xl bg-white p-4 text-left shadow-sm"><h2 className="wp-heading">{en?'MY ACCOUNT':'HESABIM'}</h2><div className="rounded-2xl bg-emerald-50 p-3">
+    <button type="button" aria-haspopup="dialog" onClick={()=>{editor.current?.showModal();editor.current?.scrollTo(0,0)}} className="flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left text-emerald-900">
+      <UserRound size={22}/><span className="min-w-0 flex-1"><strong className="block truncate">{en?'My profile':'Profilim'} · @{name}</strong><span className="text-sm">{en?'Edit service profile':'Hizmet profilini düzenle'}</span></span><ArrowRight size={18}/>
+    </button>
+    <dialog ref={editor} aria-labelledby="profile-title" onCancel={e=>{if(writing)e.preventDefault()}} className="m-auto h-[100dvh] max-h-full w-full max-w-xl overflow-y-auto overscroll-contain bg-slate-50 text-slate-900 backdrop:bg-slate-950/60 sm:h-[90dvh] sm:rounded-3xl">
+    <div className="sticky top-0 z-10 flex items-center justify-between bg-emerald-900 px-5 py-3 text-white">
+      <h2 id="profile-title" className="font-bold">{en?'Service profile':'Hizmet profilim'}</h2>
+      <button type="button" disabled={writing} onClick={()=>editor.current?.close()} className="rounded-xl border border-white/40 px-3 py-2">{en?'Back':'Geri'}</button>
+    </div>
+    <form onSubmit={save} onInvalidCapture={e=>{const box=(e.target as HTMLElement).closest('details');if(box)box.open=true}} className="space-y-4 text-left">
+      <fieldset disabled={writing} className="min-w-0 space-y-4 p-4">
+        <ProviderFields busy={setPhotoBusy} services={services} en={en} job={profession} value={details}
+          choose={job=>{if(job!==profession&&!photoBusy){setDetails(({scope,specialty,bio,...common})=>common);setProfession(job);setSaved(false);setError('')}}}
           change={fields=>{setDetails(fields);setSaved(false);setError('')}}/>
         {needsCertificate(profession)&&<label key={profession} className="block rounded-xl bg-white p-3 text-sm text-slate-900">
           <strong>{en?'Professional document required':'Mesleki belge zorunlu'}</strong>
@@ -232,15 +243,15 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
           JPEG / PNG · 10 MB
         </label>}
         {error&&<p className="text-sm text-red-800">{error}</p>}
-        <button disabled={!name.trim()||saved} className="w-full rounded-xl bg-emerald-800 p-3 text-white disabled:opacity-60">
+        <button disabled={!name.trim()||saved||photoBusy} className="w-full rounded-xl bg-emerald-800 p-3 text-white disabled:opacity-60">
           {writing?(en?'Saving…':'Kaydediliyor…'):saved?(en?'Profile saved':'Profil kaydedildi'):(en?'Save profile':'Profili kaydet')}
         </button>
       </fieldset>
-    </form>
+    </form></dialog>
     <div className="mt-3 grid grid-cols-2 gap-2">
     {[[1,en?'My services':'Hizmetlerim'],[2,en?'My quotes':'Tekliflerim'],[3,en?'My requests':'Taleplerim'],[4,en?'My listings':'İlanlarım'],[5,en?'Messages':'Mesajlar']] .map(([id,label])=><button type="button" key={id} disabled={writing} className="rounded-xl border bg-white px-2 py-3 text-sm font-bold text-emerald-900 last:col-span-2" onClick={()=>showPanel(n=>(Math.floor(n/10)+1)*10+Number(id))}>{label} ›</button>)}
     </div>
-    </details>
+    </div>
     <Archive en={en} token={token.current} logout={close}/>
     <Points anchor={rewards} en={en} token={token.current} logout={close}/>
     <Payments en={en} token={token.current} logout={close}/>

@@ -64,11 +64,22 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
   const d=body.details
   if(body.action==='login'){if('details' in body)return reply(400)}
   else{
-   const limits:Record<string,number>={kind:10,company:80,team:6,years:2,area:80,hours:80,specialty:140,scope:140,bio:400}
+   const limits:Record<string,number>={kind:10,company:80,team:6,years:2,area:80,hours:80,specialty:140,scope:140,bio:400,email:150,phone:24,avatar:3600}
    if(!d||typeof d!=='object'||Array.isArray(d))return reply(400)
    for(const [k,v] of Object.entries(d)){
     if(!Object.hasOwn(limits,k)||typeof v!=='string'||v.length>limits[k]||/[\u0000-\u0009\u000b-\u001f]/.test(v))return reply(400)
     d[k]=v.trim()
+   }
+   if(d.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email))return reply(400)
+   if(d.phone&&(!/^\+?[\d ()-]+$/.test(d.phone)||d.phone.replace(/\D/g,'').length<7))return reply(400)
+   if(d.avatar){
+    if(!/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(d.avatar))return reply(400)
+    try{
+     const img=require('sharp')(Buffer.from(d.avatar.split(',')[1],'base64'),{limitInputPixels:9216})
+     const meta=await img.metadata()
+     if(meta.format!=='webp'||meta.width!==96||meta.height!==96||meta.pages>1)return reply(400)
+     await img.raw().toBuffer()
+    }catch{return reply(400)}
    }
    if(!body.profession.trim()){if(Object.keys(d).length)return reply(400)}
    else if(!['individual','company'].includes(d.kind)||d.kind==='company'&&!d.company||

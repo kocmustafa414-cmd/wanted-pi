@@ -41,13 +41,13 @@ async function test(){
  await assert.rejects(db.query('select public.wanted_mainnet_service_profile(null,null,null,null)'),{code:'42501'})
  await db.exec('reset role;set role service_role')
  const login={action:'login',extended:true}
- const details={kind:'company',company:'Usta',team:'4',years:'9',scope:'7/24',area:'İzmir'}
+ const details={kind:'company',company:'Usta',team:'4',years:'9',scope:'7/24',area:'İzmir',phone:'+90 555 000 0000',email:'test@example.org',avatar:'data:image/webp;base64,'+(await sharp({create:{width:96,height:96,channels:3,background:'green'}}).webp().toBuffer()).toString('base64')}
  const save={action:'profession',profession:'Su Tesisatçısı',extended:true,details}
  assert.equal((await request(login))[0],200)
  assert.equal((await request(save))[0],200)
  assert.deepEqual((await request(login))[1].details,details)
  assert.deepEqual((await request(login,'b'))[1].details,{})
- for(const bad of [{company:''},{team:'0'},{years:'-1'},{owner_id:'other'},{bio:'x'.repeat(401)}])assert.equal((await request({...save,details:{...details,...bad}}))[0],400)
+ for(const bad of [{avatar:'data:image/webp;base64,AAAA'},{phone:'abc'},{email:'wrong'},{company:''},{team:'0'},{years:'-1'},{owner_id:'other'},{bio:'x'.repeat(401)}])assert.equal((await request({...save,details:{...details,...bad}}))[0],400)
  assert.equal((await request({...save,profession:'Doktor'}))[0],422)
  assert.deepEqual((await request(login))[1].details,details)
  assert.equal((await request({...save,profession:'',details:{}}))[0],200)
