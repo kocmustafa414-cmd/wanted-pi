@@ -11,7 +11,7 @@ const deny=()=>new Response(null,{status:403,headers:{'Cache-Control':'no-store'
 function trusted(req:Request){
  // PiNet serves the verified Testnet frames. The legacy setting grants no request access.
  const configured=process.env.WANTED_TESTNET_STUDIO_ORIGIN
- const frames=['https://demo-kzmgtcuihypr19c7259w.vusercontent.net','https://demo-kzmg31ff7fam21xuvxin.vusercontent.net','https://demo-kzmlob03jluteaht1hdt.vusercontent.net','https://demo-kzmleipqk35g8it4mpnd.vusercontent.net']
+ const frames=['https://demo-kzmnshxqisqfcxbimb8l.vusercontent.net','https://demo-kzmgtcuihypr19c7259w.vusercontent.net','https://demo-kzmg31ff7fam21xuvxin.vusercontent.net','https://demo-kzmlob03jluteaht1hdt.vusercontent.net','https://demo-kzmleipqk35g8it4mpnd.vusercontent.net']
  const origin=req.headers.get('origin')
  if(!origin||!frames.includes(origin))return
  const base=process.env.WANTED_TESTNET_SUPABASE_URL?.replace(/\/$/,'')||''
