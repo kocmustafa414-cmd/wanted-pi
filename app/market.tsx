@@ -25,7 +25,12 @@ const input='w-full p-3 border border-slate-300 rounded-xl bg-white text-slate-9
 const button='rounded-xl bg-emerald-800 text-white px-4 py-3 font-semibold disabled:opacity-50'
 const card='rounded-2xl border border-slate-200 bg-white p-4 space-y-3 break-words'
 export default function Market({filterHome,setFilterHome,panelRequest,branch,menu,locked,back,services,token,logout,en,page:screen,open}:{filterHome:string,setFilterHome:(value:string)=>void,panelRequest:number,branch:string,menu:boolean,locked:boolean,back:()=>void,page:string,open:(key:string)=>void,en:boolean,services:string[],token:string,logout:()=>void}){
- useEffect(()=>{if(panelRequest)navigate('panel')},[panelRequest])
+ useEffect(()=>{if(panelRequest){
+  const item=panelRequest%10
+  navigate(item===1?'panel':item===5?'threads':'activity')
+  if(item===2)setTab('provider')
+  if(item===3)setTab('buyer')
+ }},[panelRequest])
  const personal=screen==='activity'||screen==='panel'
  const [version,resetContact]=useState(0)
  const [tab,setTab]=useState('all')
@@ -218,10 +223,10 @@ export default function Market({filterHome,setFilterHome,panelRequest,branch,men
  {requests.map(r=><article key={r.id} className={card}><p className="text-emerald-800 font-semibold">{areaText(r)}</p>{localTitle(r.title)}{!buyer&&<><Reputation item={r} en={en}/><Report item={r} kind="request" run={run} en={en}/></>}
  {!buyer&&<form onSubmit={form('offer',r.id)}>{price}<button disabled={!board.quoteFree&&!board.quoteCredit} className={button}>{(en?'Send quote':'Teklif ver')}</button></form>}</article>)}
  </>}
- {personal&&!board.offers.some(o=>o.mine===buyer)&&<p>{en?'No quotes yet.':'Henüz teklif yok.'}</p>}
- <h3 className="font-bold">{buyer?(en?'Received quotes':'Gelen teklifler'):(en?'My quotes':'Tekliflerim')}</h3>
- {board.offers.filter(o=>o.mine===buyer).map(o=><article key={o.id} className={card}><p>{localTitle(o.title)} · {o.price} Pi</p><Reputation item={o} en={en}/><Phone value={o.phone} en={en}/><Report item={o} kind="offer" run={run} en={en}/>
- {o.accepted?(en?'Selected · Open Messages':'Seçildi · Mesajlar bölümüne git'):o.closed?(en?'Request closed':'Talep kapandı'):buyer?<button className={button} onClick={()=>run('accept',{id:o.id})}>{(en?'Select quote and start chat':'Teklifi seç ve sohbet başlat')}</button>:(en?'Awaiting reply':'Yanıt bekliyor')}</article>)}
+ {personal&&!board.offers.some(o=>page==='provider'||o.mine===buyer)&&<p>{en?'No quotes yet.':'Henüz teklif yok.'}</p>}
+ <h3 className="font-bold">{personal&&page==='provider'?(en?'My quotes':'Tekliflerim'):buyer?(en?'Received quotes':'Gelen teklifler'):(en?'My quotes':'Tekliflerim')}</h3>
+ {board.offers.filter(o=>personal&&page==='provider'||o.mine===buyer).map(o=><article id={'quote-'+o.id} key={o.id} className={card}>{personal&&page==='provider'&&<strong>{o.mine?(en?'Received':'Gelen teklif'):(en?'Sent':'Gönderilen teklif')}</strong>}<p>{localTitle(o.title)} · {o.price} Pi</p><Reputation item={o} en={en}/><Phone value={o.phone} en={en}/><Report item={o} kind="offer" run={run} en={en}/>
+ {o.accepted?<button type="button" className={button} onClick={()=>navigate('threads')}>{en?'Selected · Open messages':'Seçildi · Mesajları aç'} →</button>:o.closed?(en?'Request closed':'Talep kapandı'):o.mine?<button className={button} onClick={()=>run('accept',{id:o.id})}>{(en?'Select quote and start chat':'Teklifi seç ve sohbet başlat')}</button>:(en?'Awaiting reply':'Yanıt bekliyor')}</article>)}
  </>:<>
  <input className={input} value={search} onChange={e=>filter(e.target.value)} placeholder={(en?'Search title or location':'Başlık veya konum ara')}/>
  <Credit en={en} token={token} left={board.free} credit={board.credit} enabled={board.charge} refresh={()=>void run('browse')}/>

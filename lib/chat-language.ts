@@ -1,6 +1,8 @@
 export const languages={tr:'Türkçe',en:'English',zh:'中文'}
 export type Lang=keyof typeof languages
 export const phrases:Record<Lang,string>[]=[
+ {tr:'Merhaba müsaitseniz görüşme yapabiliriz',en:'Hello, we can talk if you are available.',zh:'您好，如果您方便，我们可以聊聊。'},
+ {tr:'Fiyata ulaşım dahil mi?',en:'Does the price include travel?',zh:'价格包含交通费吗？'},
  {tr:'Merhaba, teklifinizle ilgileniyorum. İşe ne zaman başlayabilirsiniz?',en:'Hello, I’m interested in your offer. When could you start?',zh:'您好，我对您的报价感兴趣。您什么时候可以开始？'},
  {tr:'Fiyata malzeme ve ulaşım dahil mi?',en:'Does the price include materials and travel?',zh:'价格包含材料费和交通费吗？'},
  {tr:'Teslimat tarihi ve masrafları hakkında bilgi verebilir misiniz?',en:'Could you share the delivery date and costs?',zh:'可以告知交货日期和费用吗？'},
@@ -77,7 +79,9 @@ export const phrases:Record<Lang,string>[]=[
   }
 ]
 export function phraseFor(text:string){
- return phrases.find(row=>Object.values(row).includes(text.trim()))
+ const clean=(s:string)=>s.toLowerCase().normalize('NFD').replace(/ı/g,'i').replace(/[^\p{L}\p{N}]/gu,'')
+ const key=clean(text)
+ return phrases.find(row=>Object.values(row).some(v=>clean(v)===key))
 }
 type Engine={translate:(text:string)=>Promise<string>,destroy:()=>void}
 type Factory={create:(options:{sourceLanguage:Lang,targetLanguage:Lang})=>Promise<Engine>}

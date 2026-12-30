@@ -178,7 +178,9 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
         </button>
       </fieldset>
     </form>
-    <button type="button" disabled={writing} className="mt-3 w-full rounded-xl border bg-white p-3 font-bold text-emerald-900" onClick={()=>showPanel(n=>n+1)}>{en?'My listings and matching jobs':'İlanlarım ve branşımdaki işler'} ›</button>
+    <div className="mt-3 grid grid-cols-2 gap-2">
+    {[[1,en?'My services':'Hizmetlerim'],[2,en?'My quotes':'Tekliflerim'],[3,en?'My requests':'Taleplerim'],[4,en?'My listings':'İlanlarım'],[5,en?'Messages':'Mesajlar']] .map(([id,label])=><button type="button" key={id} disabled={writing} className="rounded-xl border bg-white px-2 py-3 text-sm font-bold text-emerald-900 last:col-span-2" onClick={()=>showPanel(n=>(Math.floor(n/10)+1)*10+Number(id))}>{label} ›</button>)}
+    </div>
     </details>
     <Archive en={en} token={token.current} logout={close}/>
     <Points anchor={rewards} en={en} token={token.current} logout={close}/>
