@@ -10,6 +10,8 @@ import {Report,Reputation,JobStatus} from './trust'
 import Conversation,{Message} from './conversation'
 import {serviceNames} from './services-en'
 import {Regions,regionName,everywhere,type Region} from './regions'
+import {Specs,Details} from './specs'
+import {pack,matchesSpec,type Values} from '../lib/specs'
 import {useState,useEffect} from 'react'
 import {ClipboardList,ChevronRight,Search, Briefcase, Map, Building2, Home, Car, Laptop, LayoutGrid, MessagesSquare} from 'lucide-react'
 
@@ -51,6 +53,8 @@ export default function Market({filterHome,setFilterHome,panelRequest,branch,men
  const [note,say]=useState('')
  const [thread,select]=useState('')
  const [messages,show]=useState<Message[]>([])
+ const [spec,setSpec]=useState<Values>({})
+ useEffect(()=>setSpec({}),[page])
  const [search,filter]=useState('')
  const [pending,resume]=useState<Batch|null>(null)
  const [remaining,progress]=useState(0)
@@ -112,6 +116,10 @@ export default function Market({filterHome,setFilterHome,panelRequest,branch,men
    e.preventDefault()
    const el=e.currentTarget
    const values=Object.fromEntries(new FormData(el)) as Record<string,string>
+   if(action==='publish'){
+    pack(values)
+    if(values.description.length>4000){say(en?'Description and details exceed 4000 characters.':'Açıklama ve özellikler 4000 karakteri aşıyor.');return}
+   }
    if(values.unverified){say(en?'Verify email first.':'Önce e-postanı doğrula.');return}
    if(values.price)values.price=values.price.replace(',','.')
    if(action==='request'||action==='publish'){
@@ -132,7 +140,7 @@ export default function Market({filterHome,setFilterHome,panelRequest,branch,men
    return en&&detail.length&&Object.prototype.hasOwnProperty.call(serviceNames,key)?[serviceNames[key],...detail].join(' · '):title
  }
  const price=<input className={input} name="price" required inputMode="decimal" placeholder={(en?'Amount (Pi)':'Tutar (Pi)')} aria-label={(en?'Pi amount':'Pi tutarı')}/>
- const listings=board?.listings.filter(l=>(!personal||l.mine)&&(page==='all'||l.category===page)&&[l.title,l.location,l.description].join(' ').toLocaleLowerCase(lang).includes(search.toLocaleLowerCase(lang)))
+ const listings=board?.listings.filter(l=>(!personal||l.mine)&&(page==='all'||l.category===page)&&matchesSpec(l,search,page==='all'?{}:spec))
  const current=board?.threads.find(t=>t.id===thread)
  const buyer=page==='buyer'
  const labelFor=(key:string)=>en?serviceNames[key]||key:key
@@ -229,6 +237,7 @@ export default function Market({filterHome,setFilterHome,panelRequest,branch,men
  {o.accepted?<button type="button" className={button} onClick={()=>navigate('threads')}>{en?'Selected · Open messages':'Seçildi · Mesajları aç'} →</button>:o.closed?(en?'Request closed':'Talep kapandı'):o.mine?<button className={button} onClick={()=>run('accept',{id:o.id})}>{(en?'Select quote and start chat':'Teklifi seç ve sohbet başlat')}</button>:(en?'Awaiting reply':'Yanıt bekliyor')}</article>)}
  </>:<>
  <input className={input} value={search} onChange={e=>filter(e.target.value)} placeholder={(en?'Search title or location':'Başlık veya konum ara')}/>
+ {page!=='all'&&<Specs key={page} page={page} en={en} filters={spec} change={setSpec}/>}
  <Credit en={en} token={token} left={board.free} credit={board.credit} enabled={board.charge} refresh={()=>void run('browse')}/>
  {page!=='all'&&(board.free>0||board.credit)&&<details className={card}><summary>{(en?'+ Post listing':'+ İlan ver')}</summary><form className="space-y-2" onSubmit={form('publish')}>
  <input type="hidden" name="category" value={page}/>
@@ -238,10 +247,11 @@ export default function Market({filterHome,setFilterHome,panelRequest,branch,men
  <label className="block">{en?'Swap for (optional)':'Takas karşılığı (isteğe bağlı)'}
  <input className={input} name="exchange" maxLength={300} placeholder={en?'Item or service, delivery area':'Ürün veya hizmet, teslim bölgesi'}/></label>
  <Picker en={en} images={images} change={setImages} onBusy={processPhoto}/>
+ <Specs key={page+version} page={page} en={en}/>
  <textarea name="description" className={input} required maxLength={4000} placeholder={(en?'Description':'Açıklama')}/><Drafts category={page} en={en}/>{price}
  <p>{(en?'Visible to members. Omit private details.':'Üyelere görünür. Kişisel bilgi ekleme.')}</p><button disabled={processing||!!pending} className={button}>{(en?'Publish listing':'İlanı yayımla')}</button></form></details>}
  {!listings?.length&&<p>{(en?'No matching listings.':'Eşleşen ilan yok.')}</p>}
- {listings?.map(l=><article className={card} key={l.id}>{(l.has_photos||l.mine)&&<Gallery id={l.id} title={l.title} en={en} mine={l.mine} has={!!l.has_photos} token={token} refresh={()=>{void run('browse')}}/>}<strong>{l.title} · {l.price} Pi</strong><p>{areaText(l)||l.location}</p><p>{l.description}</p><Phone value={l.phone} en={en}/>{!l.mine&&<><Reputation item={l} en={en}/><Report item={l} kind="listing" run={run} en={en}/></>}
+ {listings?.map(l=><article className={card} key={l.id}>{(l.has_photos||l.mine)&&<Gallery id={l.id} title={l.title} en={en} mine={l.mine} has={!!l.has_photos} token={token} refresh={()=>{void run('browse')}}/>}<strong>{l.title} · {l.price} Pi</strong><p>{areaText(l)||l.location}</p><Details category={l.category} description={l.description} en={en}/><Phone value={l.phone} en={en}/>{!l.mine&&<><Reputation item={l} en={en}/><Report item={l} kind="listing" run={run} en={en}/></>}
  {l.exchange_terms&&<section className="bg-emerald-50 rounded-xl p-3 space-y-2">
  <strong>{en?'Open to swaps':'Takasa açık'}</strong>
  <p dir="auto">{l.exchange_terms}</p>
