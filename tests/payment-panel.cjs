@@ -2,7 +2,7 @@ const ts=require('typescript'),fs=require('fs'),assert=require('node:assert/stri
 const React=require('react'),render=require('react-dom/server').renderToStaticMarkup
 function load(path){
  const exports={}
- new Function('exports','require',ts.transpile(fs.readFileSync(path,'utf8'),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}))(exports,require)
+ new Function('exports','require',ts.transpile(fs.readFileSync(path,'utf8'),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}))(exports,k=>k==='./risk'?require('./load-risk.cjs'):require(k))
  return exports
 }
 const ui=load('app/payments.tsx')

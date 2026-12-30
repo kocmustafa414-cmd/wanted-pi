@@ -1,4 +1,6 @@
 'use client'
+import {needsCertificate} from '../lib/risk'
+import {sendCertificate} from '../lib/certificate'
 import {Film} from './discover'
 
 import {Home,UserRound,Mail,MessageCircleQuestion,Megaphone,Share2,Send,Star,FlaskConical,LogOut,Menu,X,ArrowRight} from 'lucide-react'
@@ -107,6 +109,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
   const [panelRequest,showPanel]=useState(0)
   const [branch,persist]=useState('')
   const [profession,setProfession]=useState('')
+  const documentInput=useRef<HTMLInputElement>(null)
   const [saved,setSaved]=useState(false)
   const [writing,setWriting]=useState(false)
   function close(){
@@ -126,9 +129,15 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     setSaved(false)
     setError('')
     try{
+      const file=documentInput.current?.files?.[0]
+      if(file&&needsCertificate(profession)){
+        try{await sendCertificate(file,profession.trim(),token.current);if(documentInput.current)documentInput.current.value=''}
+        catch{setError(en?'Document upload failed. Use a clear JPEG or PNG up to 10 MB.':'Belge yüklenemedi. En fazla 10 MB boyutunda net bir JPEG veya PNG seç.');return}
+      }
       const response=await fetch('/api/profile',{method:'POST',redirect:'error',cache:'no-store',
         headers:{Authorization:'Bearer '+token.current,'Content-Type':'application/json'},
         body:JSON.stringify({action:'profession',profession:profession.trim()})})
+      if(response.status===422){setError(en?'Upload a certificate for this profession.':'Bu meslek için belge yüklemelisin.');return}
       if(response.status===401){
         close()
         setError((en?'Session expired. Sign in again.':'Pi oturumun sona erdi. Yeniden giriş yap.'))
@@ -218,6 +227,12 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
           {profession&&!services.includes(profession)&&<option value={profession}>{profession}</option>}
           {services.map(s=><option key={s} value={s}>{en?serviceNames[s]||s:s}</option>)}</select>
         </label>
+        {needsCertificate(profession)&&<label key={profession} className="block rounded-xl bg-white p-3 text-sm text-slate-900">
+          <strong>{en?'Professional document required':'Mesleki belge zorunlu'}</strong>
+          <p>{en?'Hide unrelated personal details. Uploading does not mean verification. Skip if already uploaded for this profession.':'Gereksiz kişisel bilgileri kapat. Yükleme, doğrulama anlamına gelmez. Bu meslek için daha önce yüklediysen tekrar gerekmez.'}</p>
+          <input className="mt-2 block w-full min-w-0" type="file" ref={documentInput} accept="image/jpeg,image/png" onChange={()=>setSaved(false)}/>
+          JPEG / PNG · 10 MB
+        </label>}
         <button disabled={!name.trim()||saved} className="w-full rounded-xl bg-emerald-800 p-3 text-white disabled:opacity-60">
           {writing?(en?'Saving…':'Kaydediliyor…'):saved?(en?'Profile saved':'Profil kaydedildi'):(en?'Save profile':'Profili kaydet')}
         </button>

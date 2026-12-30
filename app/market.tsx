@@ -12,6 +12,7 @@ import {serviceNames} from './services-en'
 import {Regions,regionName,everywhere,type Region} from './regions'
 import {Specs,Details} from './specs'
 import {pack,matchesSpec,type Values} from '../lib/specs'
+import Alerts from './alerts'
 import {useState,useEffect} from 'react'
 import {ClipboardList,ChevronRight,Search, Briefcase, Map, Building2, Home, Car, Laptop, LayoutGrid, MessagesSquare} from 'lucide-react'
 
@@ -81,6 +82,7 @@ export default function Market({filterHome,setFilterHome,panelRequest,branch,men
    const r=await fetch('/api/market',{method:'POST',cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({...fields,action,filters:{...scope,mine:section==='panel'||section==='activity'?'yes':'',branch:section==='panel'?branch:'',swap:swap&&section===page?'yes':'',category:['land','rent','sale','vehicle','electronics'].includes(section)?section:''}})})
    if(r.status===401){logout();return false}
    if(!r.ok){
+    if(r.status===422){say(en?'Upload your certificate in My profile first.':'Önce Profilim bölümüne mesleki belgeni yükle.');return false}
     if(r.status===402){say(en?'No credit available. Refresh to check.':'Kullanılabilir hak yok. Sayfayı yenile.');return false}
     if(action==='report'){
      say(r.status===409?(en?'You already have an open report.':'Bu konuda açık bir şikâyetin var.'):(en?'Report not confirmed. Check your input.':'Şikâyet kaydı doğrulanamadı. Bilgileri kontrol et.'))
@@ -163,6 +165,15 @@ export default function Market({filterHome,setFilterHome,panelRequest,branch,men
   ['threads',categories[8][1],MessagesSquare,hints[8],'bg-sky-50 text-sky-700']
  ] as const
  return <>
+ <Alerts en={en} token={token} disabled={busy||locked||processing} visit={async n=>{
+   const chat=n.kind==='message'
+   const section=chat?'threads':'activity'
+   select('');show([]);setTab('buyer');choose('');setFilterHome('');filter('');setSpec({});setArea(everywhere);apply(everywhere);swapFilter(false)
+   open(section)
+   const ok=chat?await run('chat',{id:n.id},everywhere,section,false):await run('browse',{},everywhere,section,false)
+   if(ok&&!chat)requestAnimationFrame(()=>document.getElementById('quote-'+n.id)?.scrollIntoView({block:'center'}))
+   return !!ok
+ }}/>
  {menu&&<nav aria-label={en?'Shortcuts':'Kısayollar'} className="wp-dark wanted-slide p-3 shadow-sm"><h2 className="wp-heading">{en?'SHORTCUTS':'KISAYOLLAR'}</h2>
  {shortcuts.map(([key,title,Icon,hint,color])=><button type="button" key={key} disabled={busy||locked||processing} onClick={()=>navigate(key)}
  className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition-colors active:bg-emerald-50 disabled:opacity-50">

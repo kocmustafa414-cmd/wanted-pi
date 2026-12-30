@@ -1,6 +1,6 @@
 const fs=require('fs'),ts=require('typescript'),assert=require('node:assert/strict')
 const api={}
-new Function('exports','require',ts.transpile(fs.readFileSync('lib/mainnet-profile.ts','utf8'),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}))(api,require)
+new Function('exports','require',ts.transpile(fs.readFileSync('lib/mainnet-profile.ts','utf8'),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}))(api,k=>k==='./risk'?require('./load-risk.cjs'):require(k))
 const origin='https://example.invalid',appId='xyz'
 let digest,code,posted
 async function post(data,enabled=true){

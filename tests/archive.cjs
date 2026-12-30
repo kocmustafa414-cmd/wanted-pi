@@ -20,7 +20,7 @@ async function test(){
  assert.equal((await query('b')).length,2)
  assert.deepEqual(await query('c'),[])
  const api={},ts=require('typescript')
- new Function('exports','require',ts.transpile(fs.readFileSync('lib/mainnet-profile.ts','utf8'),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}))(api,require)
+ new Function('exports','require',ts.transpile(fs.readFileSync('lib/mainnet-profile.ts','utf8'),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}))(api,k=>k==='./risk'?require('./load-risk.cjs'):require(k))
  const origin='https://example.invalid', appId='local'
  const req=async(key)=>{
  const body=JSON.stringify({action:'archive',subject:'a'.repeat(64),key})

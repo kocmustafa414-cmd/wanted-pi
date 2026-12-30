@@ -1,3 +1,4 @@
+import {needsCertificate} from './risk'
 import {parsePhoneNumberFromString,isSupportedCountry} from 'libphonenumber-js/max'
 import {randomInt,createHmac} from 'node:crypto'
 
@@ -37,7 +38,7 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
  if(!Number.isInteger(size)||size<1||size>(market?650000:1024))return reply(413)
  const body=await req.json().catch(()=>null)
  if(market){
-  if(!body||typeof body.action!=='string'||!['order','approve','complete','recover','mailSend','mailCheck','gallery','photos','archive','access','queue','moderate','history','points','claim','finish','review','report','browse','request','offer','accept','publish','close','contact','swap','chat'].includes(body.action))return reply(400)
+  if(!body||typeof body.action!=='string'||!['credential','alerts','order','approve','complete','recover','mailSend','mailCheck','gallery','photos','archive','access','queue','moderate','history','points','claim','finish','review','report','browse','request','offer','accept','publish','close','contact','swap','chat'].includes(body.action))return reply(400)
   if(['gallery','photos','moderate','finish','review','report','offer','accept','contact','swap','close','chat'].includes(body.action)&&!(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.id)))return reply(400)
   const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v)
   if(body.action==='gallery'&&(!Number.isSafeInteger(body.position)||body.position<0))return reply(400)
@@ -46,7 +47,7 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
    if(!['publish','photos'].includes(body.action)||!Array.isArray(body.images)||body.images.length>1||
       body.images.some((v:unknown)=>typeof v!=='string'||v.length>200000||!v.startsWith('/9j/')||!/^[A-Za-z0-9+/]+=*$/.test(v)))return reply(400)
    if(JSON.stringify({...body,images:[]}).length>20000)return reply(413)
-  }else if(size>20000)return reply(413)
+  }else if(body.action!=='credential'&&size>20000)return reply(413)
   if(['offer','publish'].includes(body.action)&&(typeof body.price!=='string'||!/^\d{1,8}(\.\d{1,7})?$/.test(body.price)||Number(body.price)<=0))return reply(400)
   if(body.action==='claim'&&(typeof body.task!=='string'||!['buyer','provider','land','sale','rent','vehicle','electronics'].includes(body.task)))return reply(400)
   if(body.action==='review'&&(!/^[1-5]$/.test(body.stars)||typeof body.stars!=='string'))return reply(400)
@@ -68,6 +69,37 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
   const {uid,username}=await me.json()
   if(typeof uid!=='string'||!uid.trim()||uid.length>128)return reply(401)
   const subject=createHmac('sha256',Buffer.from(salt,'hex')).update(JSON.stringify(['wanted-mainnet',binding.appId,uid])).digest('hex')
+  async function privateRpc(name:string,params:Record<string,unknown>){
+   const res=await send('https://'+binding!.project+'.supabase.co/rest/v1/rpc/wanted_'+name,{
+    ...opts,method:'POST',signal:AbortSignal.timeout(7000),headers:{apikey:key!,'Content-Type':'application/json'},
+    body:JSON.stringify({...params,subject})})
+   if(!res.ok)throw Error('unavailable')
+   return res.json()
+  }
+  if(market&&body.action==='alerts'){
+   const items=await privateRpc('alerts',{})
+   if(!Array.isArray(items))return reply(503)
+   return reply(200,items.map(({kind,id,event,title})=>({kind,id,event,title})))
+  }
+  if(market&&body.action==='credential'){
+   if(typeof body.job!=='string'||body.job.length>80||!needsCertificate(body.job)||typeof body.photo!=='string'||body.photo.length>600000)return reply(400)
+   let photo:string
+   try{
+    const image=require('sharp')(Buffer.from(body.photo,'base64'),{limitInputPixels:4000000,failOn:'warning'})
+    if((await image.metadata()).format!=='jpeg')return reply(400)
+    const clean=await image.rotate().resize({width:1600,height:1600,fit:'inside',withoutEnlargement:true}).jpeg({quality:87}).toBuffer()
+    if(clean.length>1100000)return reply(413)
+    photo=clean.toString('base64')
+   }catch{return reply(400)}
+   const result=await privateRpc('credential',{job:body.job.trim(),photo,target:null})
+   return result?.uploaded===true?reply(200,{uploaded:true}):reply(503)
+  }
+  if((market&&body.action==='offer')||!market&&(edit||body.action==='profession')&&needsCertificate(body.profession)){
+   const job=market?null:body.profession.trim()
+   const proof=await privateRpc('credential',{job,photo:null,target:market?body.id:null})
+   if(typeof proof?.branch!=='string'||(!market&&proof.branch!==job))return reply(503)
+   if(needsCertificate(proof.branch)&&proof.uploaded!==true)return reply(422)
+  }
   const wallet=env.WANTED_MAINNET_INCOMING_WALLET||'', apiKey=env.WANTED_MAINNET_PI_API_KEY||''
   const charge=env.VERCEL_ENV==='production'&&env.WANTED_MAINNET_CHECKOUT==='enabled'&&!!apiKey&&/^G[A-Z2-7]{55}$/.test(wallet)
   if(market&&['approve','complete','recover'].includes(body.action)){
