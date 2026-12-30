@@ -35,7 +35,7 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
  if(!/^Bearer [^\s,]{1,4096}$/.test(authorization))return reply(401)
  if(req.method!=='POST')return reply(405)
  const size=Number(req.headers.get('content-length'))
- if(!Number.isInteger(size)||size<1||size>(market?650000:1024))return reply(413)
+ if(!Number.isInteger(size)||size<1||size>(market?650000:8192))return reply(413)
  const body=await req.json().catch(()=>null)
  if(market){
   if(!body||typeof body.action!=='string'||!['credential','alerts','order','approve','complete','recover','mailSend','mailCheck','gallery','photos','archive','access','queue','moderate','history','points','claim','finish','review','report','browse','request','offer','accept','publish','close','contact','swap','chat'].includes(body.action))return reply(400)
@@ -56,9 +56,26 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
    typeof body.details!=='string'||!body.details.trim()||body.details.length>1000))return reply(400)
   if(body.action==='chat'&&body.content!=null&&!['tr','zh','en'].includes(body.lang))return reply(400)
   if(body.action==='chat'&&body.content!=null&&(typeof body.content!=='string'||!body.content.trim()||body.content.length>2000))return reply(400)
- }else if(!body||!['view','save','login','profession'].includes(body.action)||Object.keys(body).some(k=>!['action','name','profession'].includes(k)))return reply(400)
+ }else if(!body||!['view','save','login','profession'].includes(body.action)||Object.keys(body).some(k=>!['action','name','profession','details','extended'].includes(k)))return reply(400)
  const piProfile=!market&&(body.action==='login'||body.action==='profession')
  if(piProfile&&('name' in body||(body.action==='profession'&&(typeof body.profession!=='string'||body.profession.length>80||/[\u0000-\u001f]/.test(body.profession)))))return reply(400)
+ if(!market&&('details' in body||'extended' in body)){
+  if(!piProfile||body.extended!==true)return reply(400)
+  const d=body.details
+  if(body.action==='login'){if('details' in body)return reply(400)}
+  else{
+   const limits:Record<string,number>={kind:10,company:80,team:6,years:2,area:80,hours:80,specialty:140,scope:140,bio:400}
+   if(!d||typeof d!=='object'||Array.isArray(d))return reply(400)
+   for(const [k,v] of Object.entries(d)){
+    if(!Object.hasOwn(limits,k)||typeof v!=='string'||v.length>limits[k]||/[\u0000-\u0009\u000b-\u001f]/.test(v))return reply(400)
+    d[k]=v.trim()
+   }
+   if(!body.profession.trim()){if(Object.keys(d).length)return reply(400)}
+   else if(!['individual','company'].includes(d.kind)||d.kind==='company'&&!d.company||
+     d.kind==='individual'&&(d.team||d.company)||d.years&&(!/^\d+$/.test(d.years)||+d.years>80)||
+     d.team&&(!/^\d+$/.test(d.team)||+d.team<1||+d.team>100000))return reply(400)
+  }
+ }
  const edit=body.action==='save'
  if(edit&&(![body.name,body.profession].every(v=>typeof v==='string'&&!/[\u0000-\u001f]/.test(v))||
     !body.name.trim()||body.name.length>60||body.profession.length>80))return reply(400)
@@ -148,6 +165,7 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
   if(piProfile){
    if(typeof username!=='string'||!username.trim()||username.length>60||/\s/.test(username))return reply(401)
    async function profile(profile_name:string|null,job_title:string|null){
+    if(body.extended)return privateRpc('mainnet_service_profile',{profile_name,job_title,details:body.details||{}})
     const res=await send('https://'+binding!.project+'.supabase.co/rest/v1/rpc/wanted_mainnet_profile',{
      ...opts,method:'POST',signal:AbortSignal.timeout(7000),headers:{apikey:key!,'Content-Type':'application/json'},
      body:JSON.stringify({subject,profile_name,job_title})
@@ -161,7 +179,7 @@ export async function profileRequest(req:Request, binding:Binding|null, env:Node
     current=await profile(current.name||username,body.action==='profession'?body.profession.trim():'')
     if(!current.name)return reply(503)
    }
-   return reply(200,{username,created,profession:current.profession})
+   return reply(200,{username,created,profession:current.profession,...(body.extended?{details:current.details}:{})})
   }
   if(market&&body.images?.length){
    try{

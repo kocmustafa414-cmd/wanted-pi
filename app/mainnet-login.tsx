@@ -10,7 +10,7 @@ import Guide from './guide'
 import Moderation from './moderation'
 import Payments from './payments'
 import Points from './points'
-import {serviceNames} from './services-en'
+import ProviderFields from './provider-fields'
 import Market from './market'
 import Script from 'next/script'
 import {useEffect, useState, useRef} from 'react'
@@ -110,6 +110,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
   const [branch,persist]=useState('')
   const [profession,setProfession]=useState('')
   const documentInput=useRef<HTMLInputElement>(null)
+  const [details,setDetails]=useState<Record<string,string>>({})
   const [saved,setSaved]=useState(false)
   const [writing,setWriting]=useState(false)
   function close(){
@@ -117,7 +118,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     setMenu(false);open('');setCreated(false)
     token.current=''
     setName('')
-    setProfession('');persist('');showPanel(0)
+    setDetails({});setProfession('');persist('');showPanel(0)
     setSaved(false)
     setError('')
     setPhase('ready')
@@ -136,7 +137,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
       }
       const response=await fetch('/api/profile',{method:'POST',redirect:'error',cache:'no-store',
         headers:{Authorization:'Bearer '+token.current,'Content-Type':'application/json'},
-        body:JSON.stringify({action:'profession',profession:profession.trim()})})
+        body:JSON.stringify({action:'profession',profession:profession.trim(),extended:true,details:profession?{...details,kind:details.kind||'individual',company:details.kind==='company'?details.company:undefined,team:details.kind==='company'?details.team:undefined}:{}})})
       if(response.status===422){setError(en?'Upload a certificate for this profession.':'Bu meslek için belge yüklemelisin.');return}
       if(response.status===401){
         close()
@@ -146,7 +147,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
       if(!response.ok)throw Error()
       const data=await response.json()
       if(data.username!==name || (data.profession||'')!==profession.trim())throw Error()
-      setSaved(true);persist(profession.trim())
+      setDetails(data.details||{});setSaved(true);persist(profession.trim())
     }catch{setError((en?'Save failed. Check your details and retry.':'Kayıt doğrulanamadı. Bilgilerini kontrol edip yeniden dene.'))}
     finally{setWriting(false)}
   }
@@ -169,7 +170,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
       if(!accessToken) throw Error()
       const response=await fetch('/api/profile',{method:'POST',redirect:'error',cache:'no-store',
         headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},
-        body:JSON.stringify({action:'login'})})
+        body:JSON.stringify({action:'login',extended:true})})
       if(!response.ok){
         setError(response.status===401?(en?'Unable to verify Pi session.':'Pi oturumu doğrulanamadı.'):(en?'Profile service unavailable.':'Profil servisine ulaşılamadı.'))
         setPhase('ready')
@@ -179,7 +180,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
       if(!data.username)throw Error()
       setCreated(data.created)
       token.current=accessToken
-      setProfession(data.profession||'');persist(data.profession||'')
+      setDetails(data.details||{});setProfession(data.profession||'');persist(data.profession||'')
       setName(data.username)
       setPhase('signed')
     }catch{
@@ -221,18 +222,16 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     {!page&&!menu&&<Film en={en}/>}
     {phase==='signed' && menu && <section className="wp-dark wanted-slide mt-3 space-y-3 rounded-3xl bg-white p-4 text-left shadow-sm"><h2 className="wp-heading">{en?'MY ACCOUNT':'HESABIM'}</h2><details className="rounded-2xl bg-emerald-50 p-4"><summary className="flex items-center gap-3 cursor-pointer font-bold text-emerald-900 py-2"><UserRound size={20}/>{en?"My profile":"Profilim"} · @{name}</summary><form onSubmit={save} className="space-y-4 text-left">
       <fieldset disabled={writing} className="space-y-3">
-        <label className="block">{en?'Offer services · Specialty':'Hizmet ver · Uzmanlık alanım'}
-          <select className="block w-full rounded-xl border bg-white p-3" value={profession} onChange={e=>{setProfession(e.target.value);setSaved(false)}}>
-          <option value="">{en?'Not offering services':'Hizmet vermiyorum'}</option>
-          {profession&&!services.includes(profession)&&<option value={profession}>{profession}</option>}
-          {services.map(s=><option key={s} value={s}>{en?serviceNames[s]||s:s}</option>)}</select>
-        </label>
+        <ProviderFields services={services} en={en} job={profession} value={details}
+          choose={job=>{if(job!==profession){setDetails(({scope,specialty,bio,...common})=>common);setProfession(job);setSaved(false);setError('')}}}
+          change={fields=>{setDetails(fields);setSaved(false);setError('')}}/>
         {needsCertificate(profession)&&<label key={profession} className="block rounded-xl bg-white p-3 text-sm text-slate-900">
           <strong>{en?'Professional document required':'Mesleki belge zorunlu'}</strong>
           <p>{en?'Hide unrelated personal details. Uploading does not mean verification. Skip if already uploaded for this profession.':'Gereksiz kişisel bilgileri kapat. Yükleme, doğrulama anlamına gelmez. Bu meslek için daha önce yüklediysen tekrar gerekmez.'}</p>
           <input className="mt-2 block w-full min-w-0" type="file" ref={documentInput} accept="image/jpeg,image/png" onChange={()=>setSaved(false)}/>
           JPEG / PNG · 10 MB
         </label>}
+        {error&&<p className="text-sm text-red-800">{error}</p>}
         <button disabled={!name.trim()||saved} className="w-full rounded-xl bg-emerald-800 p-3 text-white disabled:opacity-60">
           {writing?(en?'Saving…':'Kaydediliyor…'):saved?(en?'Profile saved':'Profil kaydedildi'):(en?'Save profile':'Profili kaydet')}
         </button>
