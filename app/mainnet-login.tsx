@@ -24,6 +24,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
 
   const [panel,setPanel]=useState<Panel|null>(null)
   const [exit,setExit]=useState(false)
+  const pendingExit=useRef(false)
   const leaving=useRef(false)
   const exitBox=useRef<HTMLDialogElement>(null)
   const actions=[
@@ -58,18 +59,42 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
       if(!history.state?.wantedGuard)history.pushState({...history.state,wantedGuard:true},'')
     }
     arm()
-    function pop(){
-      if(leaving.current||history.state?.wantedGuard)return
-      arm()
-      if(exit){setExit(false);return}
+    function back(){
+      if(pendingExit.current)return
       if(panel){setPanel(null);return}
       if(menu){setMenu(false);return}
       if(page){goHome();return}
+      pendingExit.current=true
       setExit(true)
     }
+    function pop(){
+      if(leaving.current||history.state?.wantedGuard)return
+      arm()
+      back()
+    }
+    function navigate(event:Event){
+      const e=event as Event & {navigationType?:string,destination?:{index:number,sameDocument:boolean}}
+      if(leaving.current||!e.cancelable||e.navigationType!=='traverse'||!e.destination?.sameDocument)return
+      const current=nav?.currentEntry?.index
+      if(current===undefined||e.destination.index>=current||!history.state?.wantedGuard)return
+      e.preventDefault()
+      if(e.defaultPrevented)back()
+    }
+    function warn(e:BeforeUnloadEvent){
+      if(!pendingExit.current||leaving.current)return
+      e.preventDefault()
+      e.returnValue=true
+    }
+    const nav=(window as Window & {navigation?:EventTarget & {currentEntry?:{index:number}}}).navigation
+    nav?.addEventListener('navigate',navigate)
+    window.addEventListener('beforeunload',warn)
     window.addEventListener('popstate',pop)
-    return ()=>window.removeEventListener('popstate',pop)
-  },[phase,menu,page,panel,exit])
+    return ()=>{
+      nav?.removeEventListener('navigate',navigate)
+      window.removeEventListener('beforeunload',warn)
+      window.removeEventListener('popstate',pop)
+    }
+  },[phase,menu,page,panel])
   useEffect(()=>{window.scrollTo(0,0)},[menu,page,phase])
   useEffect(()=>{
     if(menu&&jump.current&&rewards.current){
@@ -85,7 +110,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
   const [saved,setSaved]=useState(false)
   const [writing,setWriting]=useState(false)
   function close(){
-    setPanel(null);setExit(false)
+    pendingExit.current=false;setPanel(null);setExit(false)
     setMenu(false);open('');setCreated(false)
     token.current=''
     setName('')
@@ -222,13 +247,15 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     <button className="flex items-center gap-3 p-2 text-rose-700" disabled={writing} onClick={close}><LogOut size={19}/>{en?'Sign out':'Çıkış yap'}</button>
     </section>}
     {panel&&menu&&<MenuPanel key={panel} kind={panel} lang={en?'en':'tr'} close={()=>setPanel(null)} contact={()=>setPanel('contact')} listings={()=>{setPanel(null);setMenu(false);open('all')}}/>}
-    {exit&&<dialog ref={exitBox} onCancel={()=>setExit(false)} aria-labelledby="exit-title" className="fixed inset-0 m-auto w-[90vw] max-w-sm rounded-3xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-950/50">
+    {exit&&<dialog ref={exitBox} onCancel={event=>event.preventDefault()} aria-labelledby="exit-title" className="fixed inset-0 m-auto w-[90vw] max-w-sm rounded-3xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-950/50">
       <h2 id="exit-title" className="text-lg font-bold">{en?'Leave Wanted.pi?':'Wanted.pi’den çıkmak istiyor musun?'}</h2>
       <div className="mt-5 flex gap-3">
-        <button type="button" className="flex-1 rounded-xl bg-emerald-800 py-3 font-bold text-white" onClick={()=>setExit(false)}>{en?'Stay':'Kal'}</button>
+        <button type="button" className="flex-1 rounded-xl bg-emerald-800 py-3 font-bold text-white" autoFocus onClick={()=>{pendingExit.current=false;setExit(false)}}>{en?'Stay':'Kal'}</button>
         <button type="button" className="flex-1 rounded-xl border py-3 font-semibold text-rose-800" onClick={()=>{
-          setExit(false)
+          if(!pendingExit.current||leaving.current)return
           leaving.current=true
+          pendingExit.current=false
+          setExit(false)
           history.go(history.length>2?-2:-1)
           window.setTimeout(()=>{leaving.current=false;if(!history.state?.wantedGuard)history.pushState({...history.state,wantedGuard:true},'')},800)
         }}>{en?'Leave':'Çık'}</button>
