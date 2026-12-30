@@ -25,7 +25,7 @@ const run=(method='OPTIONS',resource='market',extra={},body='')=>api[method](new
  assert.equal((await run('OPTIONS','market',{origin:'https://demo-kzmgcya1a2a90xr1r0hv.vusercontent.net'})).status,403)
  assert.equal((await run('OPTIONS','provider',{origin:'https://demo-kzml2tfpbl95ynjeg18u.vusercontent.net'})).status,403)
  assert.equal((await run('OPTIONS','provider',{origin:'https://demo-kzmnn42wpjozpuojp75a.vusercontent.net'})).status,403)
- const alternate='https://demo-kzmlob03jluteaht1hdt.vusercontent.net'
+ const alternate='https://demo-kzmleipqk35g8it4mpnd.vusercontent.net'
  for(const resource of ['market','provider','examples']){
   const check=await run('OPTIONS',resource,{origin:alternate,'access-control-request-method':resource==='examples'?'GET':'POST'})
   assert.equal(check.status,204)

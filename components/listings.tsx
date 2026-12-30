@@ -6,6 +6,10 @@ import Link from 'next/link'
 import {categories} from '../lib/listings'
 import {normalize,countries,messages,type Preferences} from '../lib/markets'
 
+function categoryMatch(c:typeof categories[number],q:string){
+ const tags:Record<string,string>={car:'otomobil araba satılık araç',building:'satılık ev konut emlak',home:'kiralık ev konut emlak',land:'tarla arazi emlak',tech:'telefon bilgisayar laptop'}
+ return q.trim().split(/\s+/).every(word=>matches(c.tr+' '+c.en+' '+(tags[c.icon]||''),word))
+}
 const icons={land:Map,building:Building2,home:Home,car:Car,tech:Laptop,all:LayoutGrid}
 const key='wanted.markets.v1'
 export function usePreferences(){
@@ -44,7 +48,7 @@ const categoryDetails = {
  all:['Tüm kategorilerde ara','Search across all categories','#EDFAF3','#08774D'],
 } as const
 
-export default function Listings({filterHome=""}:{filterHome?:string}){
+export default function Listings({filterHome="",hasServices=false}:{filterHome?:string,hasServices?:boolean}){
  const {prefs,choose}=usePreferences()
  const [show,toggle]=useState(false)
  const {country,city,lang}=prefs
@@ -66,9 +70,9 @@ export default function Listings({filterHome=""}:{filterHome?:string}){
     {categories.map(c=>{
       const Icon=icons[c.icon]
       const title=lang==='tr'?c.tr:c.en
-      return matches(title,filterHome)&&<Link key={c.slug} href={'/ilanlar/'+c.slug} prefetch={false}><Icon size={24}/>{title}</Link>
+      return categoryMatch(c,filterHome)&&<Link key={c.slug} href={'/ilanlar/'+c.slug} prefetch={false}><Icon size={24}/>{title}</Link>
     })}
-    {!categories.some(c=>matches(lang==='tr'?c.tr:c.en,filterHome))&&<p>{lang==='tr'?'Eşleşen kategori yok':'No matching categories'}</p>}
+    {!hasServices&&!categories.some(c=>categoryMatch(c,filterHome))&&<p>{lang==='tr'?'Eşleşen kategori yok':'No matching categories'}</p>}
    </nav>
  </section>
 }

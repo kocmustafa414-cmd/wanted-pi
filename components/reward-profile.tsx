@@ -1,8 +1,9 @@
 'use client'
+import {ActivityHub,type Visit} from './activity-hub'
 import {useState,useRef,useEffect} from 'react'
 import {allowed} from '../lib/reward-trial'
 type Snapshot={name:string|null,balance:number,favorites:number,activity:{kind:string,at:string}[],tasks:{key:string,claimed:string|null,completed:string,points:number}[]}
-export function RewardProfile({en,login,startTasks,edit}:{en:boolean,login:()=>Promise<string>,startTasks:boolean,edit:(role:'buyer'|'provider')=>void}){
+export function RewardProfile({en,login,startTasks,edit,visit}:{visit:Visit;en:boolean,login:()=>Promise<string>,startTasks:boolean,edit:(role:'buyer'|'provider')=>void}){
  const [active,show]=useState(false),[tab,open]=useState(startTasks?'tasks':''),[data,set]=useState<Snapshot|null>(null)
  const heading=useRef<HTMLButtonElement>(null)
  useEffect(()=>{
@@ -39,7 +40,7 @@ export function RewardProfile({en,login,startTasks,edit}:{en:boolean,login:()=>P
   <button ref={key==='tasks'?heading:undefined} type="button" className="wp-account-row flex w-full items-center gap-3 px-2 py-2 text-left text-slate-900" aria-expanded={tab===key} onClick={()=>open(tab===key?'':key)}>
    <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-50 font-black text-emerald-800">{key==='profile'?'👤':'W'}</span>
    <span className="flex-1"><strong className="block text-sm">{key==='profile'?t('Profilim','My profile'):t('WANTED ödülleri','WANTED rewards')}</strong>
-   <small className="block text-slate-600">{key==='profile'?t('Puanlarım ve hareketlerim','Points and activity'):t('Görevler ve Claim','Tasks and claims')}</small></span>{tab===key?'⌃':'›'}
+   <small className="block text-slate-600">{key==='profile'?t('Hizmetlerim, tekliflerim, taleplerim ve ilanlarım','Services, offers, requests and listings'):t('Görevler ve Claim','Tasks and claims')}</small></span>{tab===key?'⌃':'›'}
   </button>
   {tab===key&&<section className="grid gap-3 rounded-2xl bg-emerald-50 p-3 text-sm text-slate-900">
    <small>{t('Testnet puanı. Gerçek token veya Mainnet aktarım garantisi yoktur.','Testnet points only. No token or guaranteed Mainnet transfer.')}</small>
@@ -50,6 +51,7 @@ export function RewardProfile({en,login,startTasks,edit}:{en:boolean,login:()=>P
     {(['buyer','provider'] as const).map(id=><button key={id} type="button" disabled={busy} className="rounded-xl bg-white p-3 text-left font-bold text-emerald-800" onClick={()=>edit(id)}>{labels[id]} +{id==='buyer'?5:10} →</button>)}
     <small>{t('Beş ilan kategorisinin her birinde ilk ilan +3 puan.','First listing in each of five categories earns 3 points.')}</small>
    </>}
+   {key==='profile'&&data&&<ActivityHub token={token.current} en={en} visit={visit}/>}
    {data&&<>
     <div aria-live="polite" className="rounded-xl bg-[#10362f] p-4 text-white break-words">{data.name}
      <strong className="block text-xl">{data.balance} WANTED</strong>{t('Alınabilir','Ready to claim')} +{data.tasks.reduce((n,x)=>n+(x.claimed?0:x.points),0)}

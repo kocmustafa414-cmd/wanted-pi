@@ -1,3 +1,4 @@
+import {useLanguages,Translation} from './chat-tools'
 import {createContext,useContext,useEffect,useRef,useState} from 'react'
 import {MessagesSquare,ImagePlus,Send} from 'lucide-react'
 import {ContactAccess} from './contact-access'
@@ -5,7 +6,7 @@ import {ContactAccess} from './contact-access'
 type Row={id:number;body:string;stamp:string;mine:boolean;image:boolean;modern:boolean}
 type Page={items:Row[];blocked:boolean;locked:boolean;reported:boolean}
 type Call=(args:Record<string,unknown>)=>Promise<unknown>
-type Inbox={en:boolean;call:Call;counts:Map<number,number>;refresh:()=>void;contact?:Call;buyer?:boolean}
+type Inbox={focus?:{id:number};en:boolean;call:Call;counts:Map<number,number>;refresh:()=>void;contact?:Call;buyer?:boolean}
 export const ChatContext=createContext<Inbox|null>(null)
 
 // Strip EXIF and limit both decoded dimensions and encoded payload.
@@ -65,9 +66,11 @@ export function JobContact({job}:{job:number}){
 export function Conversation({id}:{id:number}){
  const inbox=useContext(ChatContext)
  const [open,toggle]=useState(false)
+ const anchor=useRef<HTMLDivElement>(null)
+ useEffect(()=>{if(inbox?.focus?.id===id){toggle(true);requestAnimationFrame(()=>anchor.current?.scrollIntoView({block:'center'}))}},[inbox?.focus,id])
  if(!inbox||!id)return null
  const n=inbox.counts.get(id)||0
- return <div className="mt-3 border-t border-slate-200 pt-3 text-slate-900">
+ return <div ref={anchor} className="mt-3 border-t border-slate-200 pt-3 text-slate-900">
   <button type="button" className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800" aria-expanded={open} onClick={()=>toggle(!open)}>
    <MessagesSquare size={18}/>{open?(inbox.en?'Close chat':'Sohbeti kapat'):(inbox.en?'Message':'Mesajlaş')}
    {n>0&&<span role="status" className="rounded-full bg-emerald-700 px-2 text-white">{n}</span>}
@@ -80,6 +83,7 @@ function Thread({id,call,en,refresh}:Inbox&{id:number}){
  const t=(tr:string,eng:string)=>en?eng:tr
  const [state,set]=useState<Page>()
  const [older,more]=useState(false)
+ const chatLang=useLanguages(en)
  const [draft,write]=useState('')
  const [photo,attach]=useState('')
  const [reason,reasonText]=useState('')
@@ -173,18 +177,21 @@ function Thread({id,call,en,refresh}:Inbox&{id:number}){
   <button className={small} disabled={busy} onClick={()=>load()}>{t('Yenile','Refresh')}</button>
   {!state&&!warning&&<p>{t('Yükleniyor…','Loading…')}</p>}
   {state&&<>
+   {chatLang.controls}
    {older&&<button className={small} onClick={()=>load(state.items[0]?.id)}>{t('Önceki mesajlar','Earlier messages')}</button>}
    <div ref={list} role="log" className="max-h-80 space-y-2 overflow-auto rounded-2xl bg-slate-50 p-2">
     {!state.items.length&&<p className="p-2">{t('Kapsamı, süreyi ve fiyatı burada netleştirin.','Discuss scope, timing and price here.')}</p>}
     {state.items.map(m=><div key={m.id} className={'rounded-2xl p-3 '+(m.mine?'ml-6 bg-emerald-100':'mr-6 bg-white')}>
-     <p className="whitespace-pre-wrap">{m.body}</p>
+     <p className="whitespace-pre-wrap">{m.body}</p>{m.body&&<Translation key={chatLang.source+chatLang.target+m.body} text={m.body} source={m.mine?chatLang.target:chatLang.source} target={m.mine?chatLang.source:chatLang.target}/>} 
      {m.image&&(expanded.has(m.id)?<img alt={t('Mesaj fotoğrafı','Chat photo')} className="max-w-full rounded-xl" src={'data:image/jpeg;base64,'+expanded.get(m.id)}/>:<button className={small} disabled={busy} onClick={()=>act('photo',m.id)}>{t('Fotoğrafı göster','View photo')}</button>)}
      <small className="text-slate-600">{m.mine?t('Sen','You'):t('Karşı taraf','Other party')} · {new Date(m.stamp).toLocaleString(en?'en-GB':'tr-TR',{dateStyle:'short',timeStyle:'short'})}</small>
     </div>)}
    </div>
    {state.locked?<p>{t('Bu sohbet yalnızca okunabilir.','This chat is read-only.')}</p>:<>
     <p className="my-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">{t('Kapora göndermeden önce karşı tarafı doğrula. Cüzdan kurtarma kelimelerini ve doğrulama kodlarını asla paylaşma.','Verify the other person before sending a deposit. Never share wallet recovery words or verification codes.')}</p>
+    {chatLang.quick(v=>{write(v);nonce.current=''},busy||!!draft)}
     <textarea value={draft} disabled={busy} maxLength={2000} onChange={e=>{write(e.target.value);nonce.current=''}} placeholder={t('Mesaj yaz…','Write a message…')} className="w-full rounded-xl border bg-white p-3"/>
+    {draft.trim()&&<Translation key={draft+chatLang.target+chatLang.source} text={draft} source={chatLang.target} target={chatLang.source}/>}
     {photo&&<div><img src={'data:image/jpeg;base64,'+photo} className="h-24 rounded-xl" alt={t('Önizleme','Preview')}/><button disabled={busy} onClick={()=>{nonce.current='';attach('')}}>{t('Kaldır','Remove')}</button></div>}
     <div className="flex flex-wrap items-center justify-between gap-2">
      <label className={small+' cursor-pointer inline-flex gap-1 items-center'}><ImagePlus size={16}/>{t('Fotoğraf','Photo')}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} className="sr-only" onChange={e=>{const f=e.target.files?.[0];if(f)void act('prepare',undefined,f);e.target.value=''}}/></label>

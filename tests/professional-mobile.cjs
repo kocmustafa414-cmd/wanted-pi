@@ -38,6 +38,12 @@ try{
  await p.getByRole('searchbox').fill('ankara')
  if(process.env.WANTED_PREVIEW)await p.screenshot({path:'../../work/wanted-open-requests.png'})
  await p.getByText('Teklif hazırla').click()
+ for(const unit of ['WANTED','OUSD','USDT','Pi']){
+  await p.getByLabel('Teklif birimi').selectOption(unit)
+  const field=p.getByLabel('Toplam teklif ('+unit+')')
+  assert.equal(await field.inputValue(),'')
+  await field.fill('1,2')
+ }
  const price=p.getByLabel('Toplam teklif (Pi)')
  await price.fill('-2')
  await p.getByRole('alert').waitFor()
@@ -60,7 +66,7 @@ try{
  await p.evaluate(()=>show('JobList',true))
  await p.getByText('Prepare offer').waitFor()
  console.log('PASS profile, jobs, quote, mobile, double submit, EN')
- await p.addScriptTag({content:'window.exports={};(()=>{'+transpile('components/contact-access.tsx')+'})();mods["./contact-access"]=window.exports;window.exports={};(()=>{'+transpile('components/offer-chat.tsx')+'})();'})
+ await p.addScriptTag({content:'window.exports={};((exports)=>{'+transpile('lib/chat-language.ts')+'})(window.exports);mods["../lib/chat-language"]=window.exports;window.exports={};(()=>{'+transpile('components/chat-tools.tsx')+'})();mods["./chat-tools"]=window.exports;window.exports={};(()=>{'+transpile('components/contact-access.tsx')+'})();mods["./contact-access"]=window.exports;window.exports={};(()=>{'+transpile('components/offer-chat.tsx')+'})();'})
  await p.evaluate(()=>{
   const h=mods.react.createElement
   const root=window.reactRoot
@@ -76,6 +82,8 @@ try{
   root.render(h(exports.ChatContext.Provider,{value:{counts:new Map(),call,en:false,refresh:()=>{}}},h(exports.Conversation,{id:2})))
  })
  await p.getByText('Mesajlaş',{exact:true}).click()
+ await p.getByPlaceholder('Mesaj yaz…').fill('Merhaba müsaitseniz görüşme yapabiliriz')
+ await p.getByText(/Hello, we can talk/).waitFor()
  await p.getByPlaceholder('Mesaj yaz…').fill('Merhaba')
  await p.locator('input[type=file]').setInputFiles('assets/demo-photos/demo-01.jpg')
  await p.getByText('Kaldır',{exact:true}).waitFor()

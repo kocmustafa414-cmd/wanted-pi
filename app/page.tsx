@@ -1,5 +1,6 @@
 'use client';
-import {Discover,Film} from './discover'
+import {needsCertificate} from '../lib/risk'
+import {Discover,Film,matches} from './discover'
 
 import {RewardProfile} from '../components/reward-profile'
 import {RewardBanner} from '../components/reward-banner'
@@ -364,6 +365,10 @@ const extraSearchServices: Service[] = [
 }));
 
 const visibleServices = serviceSections.flatMap((s) => s.services);
+function findService(s:Service,q:string){
+ const tags=s.title==='Hasta Bakıcı'?'hasta bakımı hasta bakici evde bakım patient care caregiver':s.title.includes('Refakat')?'hasta bakımı refakatçi':s.title.includes('Nakli')?'nakliye taşınma nakliyat moving':s.title.includes('Temiz')?'temizlik temizlikçi cleaning':''
+ return q.trim().split(/\s+/).every(word=>matches(s.title+' '+s.sector+' '+tags,word))
+}
 const allServices = [...visibleServices, ...extraSearchServices];
 const defaultProfile: Profile = {
   fullName: '',
@@ -441,10 +446,11 @@ export default function AppPage() {
 
   useEffect(()=>{setHydrated(true)},[])
 
+  const suggestions=filterHome.trim()?allServices.filter(s=>findService(s,filterHome)):[]
   const filteredServices = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return allServices;
-    return allServices.filter((s) => `${s.title} ${s.sector}`.toLowerCase().includes(q));
+    return allServices.filter(s=>findService(s,q));
   }, [query]);
 
   const trendServices = allServices.filter((s) => s.trend).slice(0, 8);
@@ -616,10 +622,15 @@ export default function AppPage() {
     if(mode==='buyer'||mode==='provider')openEntry(mode)
   },[])
   const generation=useRef(0)
-  const inbox={...useInbox(role==='provider'||role==='buyer',en,
+  const [focus,focusOn]=useState<{id:number}>(),[seen,mark]=useState<number[]>([])
+  const inbox={focus,...useInbox(role==='provider'||role==='buyer',en,
     args=>providerRequest(JSON.stringify({op:'chat',mode:role,args}))),
     buyer:role==='buyer',contact:(args:Record<string,unknown>)=>providerRequest(JSON.stringify({op:'contact',mode:role,args}))}
+  const pendingOffers=role==='buyer'?offers.filter(o=>o.status==='pending'&&!seen.includes(o.id)):[]
+  const notices=Array.from(new Set([...inbox.counts.keys(),...pendingOffers.map(o=>o.id)])).filter(id=>inbox.counts.get(id)||pendingOffers.some(o=>o.id===id))
+  const alerts=<div aria-live="polite">{notices.map(id=><button key={id} className="mb-2 block w-full rounded-2xl bg-emerald-800 p-3 text-left font-bold text-white" onClick={()=>{mark(old=>[...old,id]);setOfferDetail(null);focusOn({id});setPage('offers')}}>{inbox.counts.get(id)?(en?'New message':'Yeni mesaj')+' ('+inbox.counts.get(id)+')':(en?'New offer':'Yeni teklif')} · {offers.find(o=>o.id===id)?.requestTitle} →</button>)}</div>
   function leaveService(){
+    mark([]);focusOn(undefined)
     generation.current++
     pendingService.current=false
     setPiPaymentStatus('')
@@ -644,7 +655,7 @@ export default function AppPage() {
     if(typeof result.verified==='boolean')setProviderVerified(result.verified)
     return result
   }
-  async function syncService(op:string,args:object={},mode=role,initial=false){
+  async function syncService(op:string,args:object={},mode=role,initial=false,access?:string){
     if(pendingService.current&&op!=='state'){showToast('İşlem sürüyor, lütfen tekrar deneyin.');return false}
     if(pendingService.current||!(mode==='buyer'||mode==='provider'))return false
     pendingService.current=true
@@ -658,7 +669,7 @@ export default function AppPage() {
           if(epoch!==generation.current)throw Error('session')
           return window.Pi!.authenticate(['username'],()=>{})
         }
-        const session=await Promise.race([authenticate(),new Promise<never>((_,reject)=>{
+        const session=access?{accessToken:access}:await Promise.race([authenticate(),new Promise<never>((_,reject)=>{
           timer=window.setTimeout(()=>reject(Error('timeout')),20000)
         })]).finally(()=>window.clearTimeout(timer))
         if(!session.accessToken||generation.current!==epoch)throw Error('session')
@@ -674,13 +685,14 @@ export default function AppPage() {
       // Demo escrow state never authorizes a payment or leaves this session.
       setEscrows(old=>(state.job||[]).map((job:JobItem)=>old.find(e=>e.jobId===job.id)||{
         id:job.id,jobId:job.id,requestId:job.requestId,offerId:job.offerId,buyerKey:'buyer',providerKey:'provider',
-        amount:job.price,currency:'Pi',paymentMethod:'Demo Escrow',status:'pending_funding',createdAt:job.startedAt
+        amount:job.price,currency:job.price.split(' ')[1]||'Pi',paymentMethod:'Demo Escrow',status:'pending_funding',createdAt:job.startedAt
       }))
       if(initial){
         const saved=state.profile?.[0]
         const ready=saved?.fullName?.trim()&&(mode==='buyer'?saved.location?.trim():saved.company?.trim()&&saved.profession?.trim())
         setEntry(null);setRole(mode)
         setPage(profileIntent.current||(entryJob&&!ready)?'profile':mode==='buyer'?'neoHome':'providerHome')
+        if(entryJob&&ready&&mode==='buyer'&&!profileIntent.current)setSelectedService(entryJob)
         profileIntent.current=false
         setEntryJob(null)
         window.scrollTo(0,0)
@@ -701,10 +713,10 @@ export default function AppPage() {
     }finally{if(epoch===generation.current){pendingService.current=false;if(initial)setPiPaymentStatus('')}}
   }
   useEffect(()=>{
-    if(!serviceToken.current||!['jobs','offers'].includes(page)||!role||role==='admin')return
+    if(!serviceToken.current||!role||role==='admin')return
     const refresh=()=>{if(document.visibilityState==='visible')void syncService('state',{},role)}
     refresh()
-    const timer=setInterval(refresh,30000)
+    const timer=setInterval(refresh,20000)
     window.addEventListener('focus',refresh)
     return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh)}
   },[role,page])
@@ -884,7 +896,7 @@ export default function AppPage() {
 
   if(!role && entry){
     const waiting=phase==='login'||phase==='server'
-    const items=allServices.filter(s=>(s.title+' '+s.sector).toLocaleLowerCase('tr').includes(searchEntry.trim().toLocaleLowerCase('tr')))
+    const items=allServices.filter(s=>findService(s,searchEntry))
     return <main className="min-h-screen bg-emerald-50 text-slate-900 p-4">
       <section className="mx-auto max-w-lg rounded-3xl bg-white p-5 shadow-sm space-y-4">
         <button className="py-2 text-emerald-800 font-bold" onClick={()=>{leaveService();setEntry(null);const url=new URL(location.href);url.searchParams.delete('service');history.replaceState(history.state,'',url)}}>← {en?'Home':'Ana sayfa'}</button>
@@ -929,7 +941,8 @@ export default function AppPage() {
             if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget as Node))setLandingMenuOpen(false)
           }}>
             {landingMenuOpen&&<div className="fixed inset-0 bg-[#0F172A]/25" onClick={()=>setLandingMenuOpen(false)} />}
-            <div className="relative whitespace-nowrap rounded-full border border-white bg-white/90 px-[clamp(5px,2.5vw,16px)] py-2 text-[clamp(9px,3vw,12px)] font-black text-[#12864F] shadow-sm">Pi + Web3 hizmet pazarı</div>
+            <button type="button" aria-label={en?'Home':'Ana sayfa'} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-800 text-white shadow-sm" onClick={()=>{setLandingMenuOpen(false);setFilterHome('');setPanel(null);window.scrollTo(0,0)}}><Home size={22}/></button>
+            <div className="relative min-w-0 truncate rounded-full border border-white bg-white/90 px-[clamp(5px,2.5vw,16px)] py-2 text-[clamp(9px,3vw,12px)] font-black text-[#12864F] shadow-sm">Pi + Web3 hizmet pazarı</div>
             <LanguagePicker onOpen={()=>setLandingMenuOpen(false)}/>
             <button type="button" ref={landingToggle} aria-label={landingMenuOpen?'Menüyü kapat':'Menü'} aria-expanded={landingMenuOpen} aria-controls="landing-menu"
               onClick={()=>{rewardIntent.current=false;setLandingMenuOpen(v=>!v)}}
@@ -944,7 +957,12 @@ export default function AppPage() {
                   <LandingMenuAction title={en?'Admin sign-in':'Yönetici girişi'} desc={adminBusy?'…':en?'Sign in with Pi':'Pi hesabı ile giriş'} emoji="🔒" onClick={()=>{setLandingMenuOpen(false);void loginAdmin()}} />
                   <LandingMenuAction title={en?'Passwords':'Şifreler'} desc={en?'Pi sign-in and security':'Pi ile giriş ve hesap güvenliği'} emoji="🔐" onClick={()=>openPanel('security')} />
                   <LandingMenuAction title={en?'Payments':'Ödemeler'} desc={en?'Latest status and Testnet limits':'Son durum ve Testnet sınırları'} emoji="💳" onClick={()=>openPanel('pay')} />
-                  <RewardProfile en={en} startTasks={rewardIntent.current} edit={mode=>openEntry(mode,true)} login={async()=>{
+                  <RewardProfile visit={async(access,mode,dest,id)=>{
+                    if(!await syncService('state',{},mode,true,access))return false
+                    setLandingMenuOpen(false);setPage(dest)
+                    if(id){focusOn({id});mark(old=>[...old,id])}
+                    return true
+                  }} en={en} startTasks={rewardIntent.current} edit={mode=>openEntry(mode,true)} login={async()=>{
                     await ensurePiSdkReady()
                     const session=await window.Pi!.authenticate(['username'],()=>{})
                     return session.accessToken
@@ -968,7 +986,10 @@ export default function AppPage() {
           {panel&&<MenuPanel kind={panel} lang={bookLang} status={piPaymentStatus} close={()=>{setPanel(null);landingToggle.current?.focus()}} payment={viewPayment}/>}
           <LandingWantedCenter />
           <Discover en={en} query={filterHome} change={setFilterHome} go={key=>openEntry(key)}/>
-          <Listings filterHome={filterHome}/>
+          {suggestions.length>0&&<section aria-label={en?'Services':'Hizmetler'} className="mb-3 max-h-64 overflow-y-auto rounded-2xl border bg-white p-2">
+            {suggestions.map((s,i)=><button key={s.id+i} type="button" className="flex w-full items-center gap-2 border-b p-3 text-left font-bold text-emerald-900" onClick={()=>{openEntry('buyer');setSearchEntry(s.title);setEntryJob(s)}}><JobIcon job={s}/><span className="flex-1">{s.title}<small className="block font-normal">{s.sector}</small></span><ChevronRight size={18}/></button>)}
+          </section>}
+          <Listings filterHome={filterHome} hasServices={!!suggestions.length}/>
           <RewardBanner en={en} onClick={()=>{
               rewardIntent.current=true
               window.scrollTo(0,0)
@@ -997,14 +1018,15 @@ export default function AppPage() {
   if (role === 'provider') {
     return (
       <Shell t={t} role={role} setRole={leaveService} setPage={setPage}>
+      {alerts}
         {page === 'providerHome' && <ProviderHome en={en} t={t} profile={profile} providerReady={providerReady} providerVerified={providerVerified} providerRating={providerRating} documents={documents} reviews={reviews} updateProfile={updateProfile} saveProfile={saveProfile} submitDocument={submitDocument} />}
         {page === 'jobs' && <JobList en={en} requests={providerVisibleRequests} onOffer={r=>{if(!providerReady){showToast(t.completeProvider);setPage('providerHome');return}setOfferTarget(r)}} />}
         {page === 'offers' && <ChatContext.Provider value={inbox}>{inbox.error&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{en?"Message count unavailable.":"Okunmamış mesaj sayısı alınamadı."}</p>}<ProviderOffers t={t} offers={offers} jobs={jobs} completeJob={completeJob} /></ChatContext.Provider>}
-        {page === 'notifications' && <Notifications />}
+        {page === 'notifications' && !notices.length && <p>{en?'No new notifications':'Yeni bildirim yok'}</p>}
         {page === 'profile' && <ProfilePage en={en} t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
         {page === 'serviceAdd' && <ServiceAddPage saveServices={(services:string[])=>syncService('profile',{...profile,services})} t={t} profile={profile} documents={documents} updateProfile={updateProfile} showToast={showToast} submitDocument={submitDocument} />}
       {page === 'settings' && <AccountSettings provider en={en} profile={profile} edit={()=>{setPage('profile');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} services={()=>{setPage('serviceAdd');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} logout={leaveService} status={piPaymentStatus} payment={()=>{leaveService();viewPayment()}} />}
-        <BottomNav unread={inbox.total} role={role} page={page} setPage={setPage} t={t} />
+        <BottomNav unread={inbox.total+pendingOffers.length} role={role} page={page} setPage={setPage} t={t} />
 
         {offerTarget && (
           <BottomSheet onClose={() => setOfferTarget(null)}>
@@ -1028,6 +1050,7 @@ export default function AppPage() {
 
   return (
     <Shell t={t} role={role} setRole={leaveService} setPage={setPage}>
+      {alerts}
       {page === 'neoHome' && (
         <BuyerNeoHome
           t={t}
@@ -1042,7 +1065,7 @@ export default function AppPage() {
 
       {page === 'jobs' && <BuyerJobs t={t} requests={requests.filter((r) => r.owner === 'me')} offers={offers} onOfferClick={setOfferDetail} />}
       {page === 'offers' && <ChatContext.Provider value={inbox}>{inbox.error&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{en?"Message count unavailable.":"Okunmamış mesaj sayısı alınamadı."}</p>}<BuyerIncomingOffers t={t} offers={offers} jobs={jobs} reviews={reviews} completeJob={completeJob} onReview={setReviewTarget} selectOffer={selectOffer} ignoreOffer={ignoreOffer} /></ChatContext.Provider>}
-      {page === 'notifications' && <Notifications />}
+      {page === 'notifications' && !notices.length && <p>{en?'No new notifications':'Yeni bildirim yok'}</p>}
       {page === 'profile' && <ProfilePage en={en} t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
       {page === 'settings' && <AccountSettings provider={false} en={en} profile={profile} edit={()=>{setPage('profile');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} services={()=>{setPage('serviceAdd');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} logout={leaveService} status={piPaymentStatus} payment={()=>{leaveService();viewPayment()}} />}
 
@@ -1064,7 +1087,7 @@ export default function AppPage() {
         </BottomSheet>
       )}
 
-      <BottomNav unread={inbox.total} role={role} page={page} setPage={setPage} t={t} />
+      <BottomNav unread={inbox.total+pendingOffers.length} role={role} page={page} setPage={setPage} t={t} />
       {toast && <Toast message={toast} />}
     </Shell>
   );
@@ -1578,6 +1601,7 @@ function ProviderHome({ en, t, profile, providerReady, providerVerified, provide
         <ProfileField title={en?'Full name':'Ad soyad'} value={profile.fullName} change={v=>updateProfile("fullName",v)}/>
         <ContactFields en={en} profile={profile} update={updateProfile}/>
         <ProfileField title={en?'Business or professional name':'Firma veya bireysel çalışma adı'} value={profile.company} change={v=>updateProfile("company",v)}/>
+        {needsCertificate(profile.profession||'')&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-amber-900">{en?'Certificate required on Mainnet. Optional on Testnet.':'Mainnet’te bu meslek için belge yüklemeden profil tamamlanamaz. Testnet’te devam edebilirsin.'}</p>}
         <ProfessionFields en={en} services={allServices} profile={profile} update={updateProfile} />
         <ProfileField title={en?'Experience':'Deneyim'} value={profile.experience} change={v=>updateProfile("experience",v)}/>
         <ProfileField title={en?'Qualifications':'Sertifikalar'} value={profile.certificates} change={v=>updateProfile("certificates",v)}/>
@@ -1770,9 +1794,7 @@ function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, sho
   const pendingDocs = documents?.filter((d: DocumentItem) => d.status === 'pending') || [];
   const services = allServices.filter((s) => `${s.title} ${s.sector}`.toLowerCase().includes(q.toLowerCase()));
 
-  function needsCertificate(title: string) {
-    return ['Hemşire', 'Doktor', 'Fizyoterapist', 'Psikolog', 'Diyetisyen', 'Hasta Bakıcı', 'Elektrikçi'].some((x) => title.includes(x));
-  }
+
 
   function uploadedFor(serviceId: string) {
     return Boolean(selectedCerts.get(serviceId) || profile.certificates || approvedDocs.length);
@@ -1782,10 +1804,7 @@ function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, sho
     const value = `${s.sector} / ${s.title}`;
     const active = profile.services.includes(value);
 
-    if (!active && needsCertificate(s.title) && !uploadedFor(s.id)) {
-      alert('Bu hizmet için sertifika/diploma/ustalık belgesi yüklenmeden hizmet aktif edilemez.');
-      return;
-    }
+
 
     if(!await saveServices(active ? profile.services.filter((x: string) => x !== value) : [...profile.services, value]))return;
     showToast(active ? 'Hizmet kaldırıldı' : 'Hizmet eklendi');
@@ -1816,7 +1835,7 @@ function ServiceAddPage({ saveServices,t, profile, documents, updateProfile, sho
                 <div className="flex-1">
                   <h3 className="text-lg font-black">{s.title}</h3>
                   <p className="text-sm text-[#667085]">{s.sector}</p>
-                  {cert && <p className="text-xs text-[#FF7A00] mt-1">Belge / diploma / sertifika istenir</p>}
+                  {cert && <p className="text-xs text-[#FF7A00] mt-1">Testnet’te belgesiz devam edebilirsin. Mainnet’te belge zorunlu.</p>}
                   {hasCert && <p className="text-xs text-[#27C267] mt-1">Belge seçildi: {selectedCerts.get(s.id) || 'Profil belgesi'}</p>}
                 </div>
                 <span className={`text-xs px-3 py-1 rounded-full ${active ? 'bg-[#27C267] text-white' : cert ? 'bg-[#FFF4EA] text-[#FF7A00]' : 'bg-gray-100 text-[#475467]'}`}>
@@ -1888,7 +1907,8 @@ function ProfilePage({ en, t, role, profile, updateProfile, saveProfile }: any) 
         <p className="text-sm text-slate-600">{professional?(en?'Describe your work. Switch to Offer services to send offers.':'Uzmanlığını tanıt. Teklif vermek için Hizmet Ver bölümüne geç.'):(en?'Choose a service for tailored questions. Use a district, no street address.':'Hizmeti seçtiğinde işe özel sorular açılır. Konuma açık adres yerine ilçe yaz.')}</p>
         {professional && <>
           <ProfileField title={en?'Business or professional name':'Firma veya bireysel çalışma adı'} value={profile.company} change={v=>updateProfile('company',v)} />
-          <ProfessionFields en={en} services={allServices} profile={profile} update={updateProfile} />
+          {needsCertificate(profile.profession||'')&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-amber-900">{en?'Certificate required on Mainnet. Optional on Testnet.':'Mainnet’te bu meslek için belge yüklemeden profil tamamlanamaz. Testnet’te devam edebilirsin.'}</p>}
+        <ProfessionFields en={en} services={allServices} profile={profile} update={updateProfile} />
           <ProfileField title={en?'Experience':'Deneyim'} value={profile.experience} change={v=>updateProfile('experience',v)} />
         </>}
         <ProfileField title={en?'District or city':'İlçe veya şehir'} value={profile.location} change={v=>updateProfile("location",v)}/>

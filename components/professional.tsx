@@ -52,12 +52,13 @@ export function JobList<T extends Job>({en,requests,onOffer}:{en:boolean;request
 }
 
 export function Quote({request,en,onSave}:{request:Job;en:boolean;onSave:(v:Offer)=>Promise<void>}){
+ const [unit,setUnit]=useState('Pi')
  const [price,P]=useState(''),[time,T]=useState(''),[scope,S]=useState(''),[review,R]=useState(false),[busy,B]=useState(false)
  const lock=useRef(false)
  const amount=price.trim().replace(',','.')
  const [whole,fraction,...extra]=amount.split('.')
  const valid=/^\d{1,10}$/.test(whole)&&extra.length===0&&(fraction===undefined||/^\d{1,7}$/.test(fraction))&&Number(amount)>0
- const offer={price:amount+' Pi',message:scope.trim()+'\n'+(en?'Estimated duration: ':'Tahmini süre: ')+time.trim()}
+ const offer={price:amount+' '+unit+(unit==='Pi'?'':' (demo)'),message:scope.trim()+'\n'+(en?'Estimated duration: ':'Tahmini süre: ')+time.trim()}
  const ready=valid&&!!scope.trim()&&!!time.trim()&&offer.message.length<=2000
  async function send(){
   if(!ready||!review||lock.current)return
@@ -69,7 +70,9 @@ export function Quote({request,en,onSave}:{request:Job;en:boolean;onSave:(v:Offe
   <div className={card}><Summary job={request} en={en}/></div>
   {review?<div className="space-y-3 rounded-2xl bg-emerald-50 p-4 text-emerald-950"><strong className="text-2xl">{offer.price}</strong><p className="whitespace-pre-wrap">{offer.message}</p>
   <button disabled={busy} className="flex items-center gap-2 font-bold" onClick={()=>R(false)}><PencilLine size={16}/>{en?'Edit':'Düzenle'}</button></div>:<>
-   <label className={label}>{en?'Total price (Pi)':'Toplam teklif (Pi)'}<input inputMode="decimal" className={input} value={price} maxLength={18} onChange={e=>P(e.target.value)}/></label>
+   <label className={label}>{en?'Quote unit':'Teklif birimi'}<select className={input} value={unit} onChange={e=>{setUnit(e.target.value);P('')}}>{['Pi','WANTED','OUSD','USDT'].map(u=><option key={u} value={u}>{u}{u==='Pi'?'':' · Demo'}</option>)}</select></label>
+   <small>{en?'Testnet examples only. No funds transferred.':'Testnet örneğidir. Para transferi yapılmaz.'}</small>
+   <label className={label}>{en?'Total':'Toplam teklif'} ({unit})<input inputMode="decimal" className={input} value={price} maxLength={18} onChange={e=>P(e.target.value)}/></label>
    {price&&!valid&&<p role="alert" className="text-sm text-red-700">{en?'Use a positive amount with up to 7 decimals.':'Sıfırdan büyük bir tutar gir. En fazla 7 ondalık basamak kullan.'}</p>}
    <ProfileField title={en?'Estimated duration':'Tahmini iş süresi'} value={time} change={T}/>
    <label className={label}>{en?'Scope and exclusions':'İş kapsamı ve fiyata dahil olmayanlar'}<textarea className={input} rows={4} maxLength={1800} placeholder={en?'Include materials, travel and delivery details':'Malzeme, ulaşım ve teslim koşullarını belirt'} value={scope} onChange={e=>S(e.target.value)}/></label>
