@@ -1,8 +1,9 @@
 'use client'
 import {Film} from './discover'
 
-import {Home,UserRound,Share2,LogOut,Menu,X,ArrowRight} from 'lucide-react'
+import {Home,UserRound,Mail,MessageCircleQuestion,Megaphone,Share2,Send,Star,FlaskConical,LogOut,Menu,X,ArrowRight} from 'lucide-react'
 import Archive from './archive'
+import {MenuPanel,type Panel} from './menu-panel'
 import Guide from './guide'
 import Moderation from './moderation'
 import Payments from './payments'
@@ -20,15 +21,19 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
   const [phase,setPhase]=useState('checking')
   const [name,setName]=useState('')
   const [error,setError]=useState('')
-  const [shareNote,setShareNote]=useState('')
-  async function share(){
-    const url='https://wantedpi9750.pinet.com'
-    try{
-      if(navigator.share){await navigator.share({title:'Wanted.pi',url});return}
-      await navigator.clipboard.writeText(url)
-      setShareNote(en?'Link copied':'Bağlantı kopyalandı')
-    }catch(e){if((e as Error).name!=='AbortError')setShareNote(url)}
-  }
+
+  const [panel,setPanel]=useState<Panel|null>(null)
+  const [exit,setExit]=useState(false)
+  const leaving=useRef(false)
+  const exitBox=useRef<HTMLDialogElement>(null)
+  const actions=[
+    ['invite',Send,'Arkadaşına tavsiye et','Invite a friend'],
+    ['rate',Star,'Uygulamayı değerlendir','Rate the app'],
+    ['contact',Mail,'Wanted’a ulaş','Contact Wanted'],
+    ['ask',MessageCircleQuestion,'Wanted’a sor','Ask Wanted'],
+    ['ads',Megaphone,'Reklam ver','Advertise'],
+    ['share',Share2,'Wanted.pi’yi paylaş','Share Wanted.pi']
+  ] as const
   const rewards=useRef<HTMLDetailsElement>(null)
   const jump=useRef(false)
   const [menu,setMenu]=useState(false)
@@ -39,18 +44,32 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     window.scrollTo(0,0)
   }
   const [page,open]=useState('')
+
   useEffect(()=>{
+    if(!exit)return
+    const dialog=exitBox.current!
+    dialog.showModal()
+    return ()=>dialog.close()
+  },[exit])
+  useEffect(()=>{
+    // One same-document entry, including inside the PiNet frame.
     if(phase!=='signed')return
-    const pop=()=>goHome()
+    function arm(){
+      if(!history.state?.wantedGuard)history.pushState({...history.state,wantedGuard:true},'')
+    }
+    arm()
+    function pop(){
+      if(leaving.current||history.state?.wantedGuard)return
+      arm()
+      if(exit){setExit(false);return}
+      if(panel){setPanel(null);return}
+      if(menu){setMenu(false);return}
+      if(page){goHome();return}
+      setExit(true)
+    }
     window.addEventListener('popstate',pop)
     return ()=>window.removeEventListener('popstate',pop)
-  },[phase])
-  useEffect(()=>{
-    if(phase!=='signed')return
-    if(menu||page){
-      if(!history.state?.wantedMarket)history.pushState({wantedMarket:true},'',location.href)
-    }else if(history.state?.wantedMarket)history.back()
-  },[menu,page,phase])
+  },[phase,menu,page,panel,exit])
   useEffect(()=>{window.scrollTo(0,0)},[menu,page,phase])
   useEffect(()=>{
     if(menu&&jump.current&&rewards.current){
@@ -66,6 +85,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
   const [saved,setSaved]=useState(false)
   const [writing,setWriting]=useState(false)
   function close(){
+    setPanel(null);setExit(false)
     setMenu(false);open('');setCreated(false)
     token.current=''
     setName('')
@@ -139,7 +159,7 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     <strong className="min-w-0 truncate rounded-full bg-white px-2.5 py-2 text-xs font-extrabold text-emerald-800 shadow-sm">{phase==='signed'?'@'+name:en?'Pi + Web3 services':'Pi + Web3 hizmet pazarı'}</strong>
     {language}
     {phase==='signed'&&<>
-      <button type="button" aria-label={en?'Menu':'Menü'} aria-expanded={menu} disabled={writing} onClick={()=>{setShareNote('');setError('');setMenu(!menu)}} className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white text-emerald-800 shadow-sm">{menu?<X/>:<Menu/>}</button>
+      <button type="button" aria-label={en?'Menu':'Menü'} aria-expanded={menu} disabled={writing} onClick={()=>{setError('');setMenu(!menu)}} className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white text-emerald-800 shadow-sm">{menu?<X/>:<Menu/>}</button>
     </>}
     </header>
     {!menu&&!page&&hero}
@@ -187,9 +207,32 @@ export default function MainnetLogin({services,en,hero,language}:{language:React
     <Payments en={en} token={token.current} logout={close}/>
     <Guide en={en}/>
     <Moderation token={token.current} en={en}/>
-    <button className="flex items-center gap-3 p-2 font-semibold text-emerald-800" onClick={share}><Share2 size={19}/>{en?'Invite a friend':'Arkadaşına tavsiye et'}</button>
-    {shareNote&&<p className="break-all select-all text-sm" role="status">{shareNote}</p>}
+
+    </section>}
+    {phase==='signed'&&menu&&<section className="wp-dark wanted-slide mt-3 rounded-3xl p-4 text-left">
+      <h2 className="wp-heading">{en?'HELP AND SHARING':'YARDIM VE PAYLAŞIM'}</h2>
+      {actions.map(([id,Icon,tr,english])=><button key={id} type="button" className="flex min-h-14 w-full items-center gap-3 py-3 text-left font-semibold" onClick={()=>setPanel(id)}>
+        <Icon size={20}/>{en?english:tr}<ArrowRight className="ml-auto" size={16}/>
+      </button>)}
+      <details className="py-3 text-white">
+        <summary className="flex cursor-pointer items-center gap-3 font-semibold"><FlaskConical size={20}/>{en?'Pi test payment':'Pi Test Ödeme'}</summary>
+        <p className="py-3 text-sm">{en?'Test payments are available in the separate Testnet app. No Mainnet payment starts here.':'Deneme için Testnet uygulamasında Pi Test Ödeme’yi seç. Burada Mainnet ödemesi başlatılmaz.'}</p>
+        <a href="https://wantedadfacbc4935.pinet.com/" target="_blank" rel="noopener noreferrer" className="underline">{en?'Open Wanted Testnet':'Wanted Testnet’i aç'}</a>
+      </details>
     <button className="flex items-center gap-3 p-2 text-rose-700" disabled={writing} onClick={close}><LogOut size={19}/>{en?'Sign out':'Çıkış yap'}</button>
     </section>}
+    {panel&&menu&&<MenuPanel key={panel} kind={panel} lang={en?'en':'tr'} close={()=>setPanel(null)} contact={()=>setPanel('contact')} listings={()=>{setPanel(null);setMenu(false);open('all')}}/>}
+    {exit&&<dialog ref={exitBox} onCancel={()=>setExit(false)} aria-labelledby="exit-title" className="fixed inset-0 m-auto w-[90vw] max-w-sm rounded-3xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-950/50">
+      <h2 id="exit-title" className="text-lg font-bold">{en?'Leave Wanted.pi?':'Wanted.pi’den çıkmak istiyor musun?'}</h2>
+      <div className="mt-5 flex gap-3">
+        <button type="button" className="flex-1 rounded-xl bg-emerald-800 py-3 font-bold text-white" onClick={()=>setExit(false)}>{en?'Stay':'Kal'}</button>
+        <button type="button" className="flex-1 rounded-xl border py-3 font-semibold text-rose-800" onClick={()=>{
+          setExit(false)
+          leaving.current=true
+          history.go(history.length>2?-2:-1)
+          window.setTimeout(()=>{leaving.current=false;if(!history.state?.wantedGuard)history.pushState({...history.state,wantedGuard:true},'')},800)
+        }}>{en?'Leave':'Çık'}</button>
+      </div>
+    </dialog>}
   </div>
 }
