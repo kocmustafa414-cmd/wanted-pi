@@ -8,7 +8,8 @@ import {RewardBanner} from '../components/reward-banner'
 import {AccountSettings,ServiceGrid,JobIcon} from '../components/account-settings'
 import {Conversation,ChatContext,useInbox,JobContact} from '../components/offer-chat'
 import {JobList, Quote, ProfileField, ProfileHeader} from '../components/professional'
-import {ProfessionFields, ServiceDetails} from '../components/service-profile';
+import ProviderFields from '../components/provider-fields'
+import {ServiceDetails} from '../components/service-profile';
 import {MenuPanel,type Panel} from '../components/menu-panel';
 import Listings, {LanguagePicker, usePreferences} from '../components/listings';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -754,7 +755,7 @@ export default function AppPage() {
   async function saveProfile(){
     if(contactIssue(profile)){showToast(en?'Check your contact details.':'İletişim bilgilerini kontrol et.');return}
     if(!profile.fullName.trim()){showToast(t.completeProfile);return}
-    if(await syncService('profile',profile))showToast(en?'Saved. See WANTED rewards in the home menu.':'Profil kaydedildi. Ana menüden WANTED ödüllerine bakabilirsin.')
+    if(await syncService('profile',profile.profession&&providerData(profile).kind==='individual'?{...profile,company:profile.fullName}:profile))showToast(en?'Saved. See WANTED rewards in the home menu.':'Profil kaydedildi. Ana menüden WANTED ödüllerine bakabilirsin.')
   }
 
   async function submitDocument(file: File, documentType: string, serviceTitle?: string) {
@@ -1019,11 +1020,11 @@ export default function AppPage() {
     return (
       <Shell t={t} role={role} setRole={leaveService} setPage={setPage}>
       {alerts}
-        {page === 'providerHome' && <ProviderHome en={en} t={t} profile={profile} providerReady={providerReady} providerVerified={providerVerified} providerRating={providerRating} documents={documents} reviews={reviews} updateProfile={updateProfile} saveProfile={saveProfile} submitDocument={submitDocument} />}
+        {page === 'providerHome' && <ProviderHome edit={()=>{setPage('profile');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} en={en} t={t} profile={profile} providerReady={providerReady} providerVerified={providerVerified} providerRating={providerRating} documents={documents} reviews={reviews} updateProfile={updateProfile} saveProfile={saveProfile} submitDocument={submitDocument} />}
         {page === 'jobs' && <JobList en={en} requests={providerVisibleRequests} onOffer={r=>{if(!providerReady){showToast(t.completeProvider);setPage('providerHome');return}setOfferTarget(r)}} />}
         {page === 'offers' && <ChatContext.Provider value={inbox}>{inbox.error&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{en?"Message count unavailable.":"Okunmamış mesaj sayısı alınamadı."}</p>}<ProviderOffers t={t} offers={offers} jobs={jobs} completeJob={completeJob} /></ChatContext.Provider>}
         {page === 'notifications' && !notices.length && <p>{en?'No new notifications':'Yeni bildirim yok'}</p>}
-        {page === 'profile' && <ProfilePage en={en} t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
+        {page === 'profile' && <ProfilePage submitDocument={submitDocument} en={en} t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
         {page === 'serviceAdd' && <ServiceAddPage saveServices={(services:string[])=>syncService('profile',{...profile,services})} t={t} profile={profile} documents={documents} updateProfile={updateProfile} showToast={showToast} submitDocument={submitDocument} />}
       {page === 'settings' && <AccountSettings provider en={en} profile={profile} edit={()=>{setPage('profile');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} services={()=>{setPage('serviceAdd');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} logout={leaveService} status={piPaymentStatus} payment={()=>{leaveService();viewPayment()}} />}
         <BottomNav unread={inbox.total+pendingOffers.length} role={role} page={page} setPage={setPage} t={t} />
@@ -1066,7 +1067,7 @@ export default function AppPage() {
       {page === 'jobs' && <BuyerJobs t={t} requests={requests.filter((r) => r.owner === 'me')} offers={offers} onOfferClick={setOfferDetail} />}
       {page === 'offers' && <ChatContext.Provider value={inbox}>{inbox.error&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{en?"Message count unavailable.":"Okunmamış mesaj sayısı alınamadı."}</p>}<BuyerIncomingOffers t={t} offers={offers} jobs={jobs} reviews={reviews} completeJob={completeJob} onReview={setReviewTarget} selectOffer={selectOffer} ignoreOffer={ignoreOffer} /></ChatContext.Provider>}
       {page === 'notifications' && !notices.length && <p>{en?'No new notifications':'Yeni bildirim yok'}</p>}
-      {page === 'profile' && <ProfilePage en={en} t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
+      {page === 'profile' && <ProfilePage submitDocument={submitDocument} en={en} t={t} role={role} profile={profile} updateProfile={updateProfile} saveProfile={saveProfile} />}
       {page === 'settings' && <AccountSettings provider={false} en={en} profile={profile} edit={()=>{setPage('profile');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} services={()=>{setPage('serviceAdd');document.querySelector('[data-service-scroll]')?.scrollTo(0,0)}} logout={leaveService} status={piPaymentStatus} payment={()=>{leaveService();viewPayment()}} />}
 
       {selectedService && (
@@ -1547,7 +1548,7 @@ function TrustBadge({ active, label }: any) {
   );
 }
 
-function ProviderHome({ en, t, profile, providerReady, providerVerified, providerRating, documents, reviews, updateProfile, saveProfile, submitDocument }: any) {
+function ProviderHome({ edit, en, t, profile, providerReady, providerVerified, providerRating, documents, reviews, updateProfile, saveProfile, submitDocument }: any) {
   const approvedDocs = documents?.filter((d: DocumentItem) => d.status === 'approved') || [];
   const pendingDocs = documents?.filter((d: DocumentItem) => d.status === 'pending') || [];
   const rejectedDocs = documents?.filter((d: DocumentItem) => d.status === 'rejected') || [];
@@ -1596,45 +1597,7 @@ function ProviderHome({ en, t, profile, providerReady, providerVerified, provide
 
       <ProviderReviewSummary t={t} rating={providerRating} reviews={reviews} />
 
-      <div className="rounded-[30px] bg-white p-5 shadow-[0_14px_40px_rgba(15,23,42,0.06)] border border-[#EAECF0] space-y-3">
-        <h3 className="text-xl font-black text-[#101828]">Hizmet Veren Kaydı</h3>
-        <ProfileField title={en?'Full name':'Ad soyad'} value={profile.fullName} change={v=>updateProfile("fullName",v)}/>
-        <ContactFields en={en} profile={profile} update={updateProfile}/>
-        <ProfileField title={en?'Business or professional name':'Firma veya bireysel çalışma adı'} value={profile.company} change={v=>updateProfile("company",v)}/>
-        {needsCertificate(profile.profession||'')&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-amber-900">{en?'Certificate required on Mainnet. Optional on Testnet.':'Mainnet’te bu meslek için belge yüklemeden profil tamamlanamaz. Testnet’te devam edebilirsin.'}</p>}
-        <ProfessionFields en={en} services={allServices} profile={profile} update={updateProfile} />
-        <ProfileField title={en?'Experience':'Deneyim'} value={profile.experience} change={v=>updateProfile("experience",v)}/>
-        <ProfileField title={en?'Qualifications':'Sertifikalar'} value={profile.certificates} change={v=>updateProfile("certificates",v)}/>
-        <div className="rounded-2xl bg-[#F8FAFC] border border-gray-100 p-3">
-          <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#EAF8F0] text-[#27C267] flex items-center justify-center shrink-0">
-              <Upload size={22} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="font-black text-[#111]">Sertifika / Belge Dosyası</p>
-              <p className="text-sm text-[#667085] mt-1">Diploma, ustalık belgesi, sertifika veya izin belgesini galeriden seçebilirsin.</p>
-              {profile.certificates && <p className="text-xs text-[#15803D] font-black mt-2 truncate">Seçili belge: {profile.certificates}</p>}
-            </div>
-          </div>
-          <label className="mt-3 block w-full py-3 rounded-2xl bg-[#27C267] text-white text-center font-black cursor-pointer shadow-sm">
-            Galeriden Sertifika / Belge Seç
-            <input
-              type="file"
-              accept="image/*,.pdf"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-
-                  submitDocument(file, 'Sertifika / Belge', profile.profession || 'Hizmet Veren Profili');
-                }
-              }}
-            />
-          </label>
-        </div>
-        <button disabled={!profile.fullName?.trim()} onClick={saveProfile} className="w-full rounded-2xl bg-emerald-700 py-3.5 font-bold text-white disabled:opacity-50">{en?"Save profile":"Profili kaydet"}</button>
-      </div>
-
+      <button type="button" onClick={edit} className="rounded-2xl bg-emerald-800 p-4 text-white font-bold w-full">{en?'Edit service profile':'Hizmet profilini düzenle'} →</button>
       <ServiceGrid jobs={allServices} en={en} selected={profile.services} change={items=>updateProfile("services",items)} save={saveProfile} canSave={!!profile.fullName?.trim()} />
     </div>
   );
@@ -1896,23 +1859,53 @@ function ContactFields({en,profile,update}:{en:boolean;profile:Profile;update:(k
   </fieldset>
 }
 
-function ProfilePage({ en, t, role, profile, updateProfile, saveProfile }: any) {
+// Keep v26 free-text bios readable. Contact fields remain separate for selective sharing.
+function providerData(p:Profile):Record<string,string>{
+ const raw=p.about||''
+ if(raw.startsWith('wp27:')){
+  try{
+   const data=JSON.parse(raw.slice(5))
+   if(data?.version===1){
+    const result:Record<string,string>={}
+    for(const key of ['kind','team','hours','specialty','scope','bio','avatar']){
+     if(typeof data[key]==='string')result[key]=data[key]
+    }
+    if(!/^data:image\/webp;base64,[a-zA-Z0-9+/]+=*$/.test(result.avatar||''))delete result.avatar
+    return result
+   }
+  }catch{}
+ }
+ return {bio:raw,kind:p.company&&p.company!==p.fullName?'company':'individual'}
+}
+function ProfilePage({ submitDocument, en, t, role, profile, updateProfile, saveProfile }: any) {
   const [professional,choose] = useState(role === 'provider')
+  const [processing,busy]=useState(false)
+  const d=providerData(profile)
+  const value={...d,years:profile.experience||'',area:profile.location||'',company:d.kind==='company'?profile.company||'':''}
+  function patch({years,area,company,...rest}:Record<string,string>){
+   updateProfile('experience',years||'')
+   updateProfile('location',area||'')
+   updateProfile('company',rest.kind==='company'?company||'':profile.fullName)
+   updateProfile('about','wp27:'+JSON.stringify({...rest,version:1}))
+  }
   return (
     <div className="space-y-5">
       <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm">
         <ProfileHeader en={en} profile={profile} professional={professional} choose={choose}/>
-        <ProfileField title={en?'Full name':'Ad soyad'} value={profile.fullName} change={v=>updateProfile('fullName',v)}/>
-        <ContactFields en={en} profile={profile} update={updateProfile}/>
-        <p className="text-sm text-slate-600">{professional?(en?'Describe your work. Switch to Offer services to send offers.':'Uzmanlığını tanıt. Teklif vermek için Hizmet Ver bölümüne geç.'):(en?'Choose a service for tailored questions. Use a district, no street address.':'Hizmeti seçtiğinde işe özel sorular açılır. Konuma açık adres yerine ilçe yaz.')}</p>
-        {professional && <>
-          <ProfileField title={en?'Business or professional name':'Firma veya bireysel çalışma adı'} value={profile.company} change={v=>updateProfile('company',v)} />
-          {needsCertificate(profile.profession||'')&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-amber-900">{en?'Certificate required on Mainnet. Optional on Testnet.':'Mainnet’te bu meslek için belge yüklemeden profil tamamlanamaz. Testnet’te devam edebilirsin.'}</p>}
-        <ProfessionFields en={en} services={allServices} profile={profile} update={updateProfile} />
-          <ProfileField title={en?'Experience':'Deneyim'} value={profile.experience} change={v=>updateProfile('experience',v)} />
-        </>}
-        <ProfileField title={en?'District or city':'İlçe veya şehir'} value={profile.location} change={v=>updateProfile("location",v)}/>
-        <button disabled={!profile.fullName?.trim()} onClick={saveProfile} className="w-full rounded-2xl bg-emerald-700 py-3.5 font-bold text-white disabled:opacity-50">{en?"Save profile":"Profili kaydet"}</button>
+        <ProfileField title={en?'Full name':'Ad soyad'} value={profile.fullName} change={v=>{updateProfile('fullName',v);if(professional&&d.kind==='individual')updateProfile('company',v)}}/>
+        {professional?<ProviderFields en={en} busy={busy} services={allServices.map(s=>s.title)} job={profile.profession||''} value={value} change={patch}
+         choose={job=>{if(job!==profile.profession){updateProfile('profession',job);patch({...value,specialty:'',scope:''})}}}/>
+         :<ProfileField title={en?'District or city':'İlçe veya şehir'} value={profile.location} change={v=>updateProfile('location',v)}/>}
+        <details className="rounded-2xl border p-4 space-y-3"><summary className="font-bold cursor-pointer">{en?'Contact information':'İletişim bilgileri'}</summary>
+         <ContactFields en={en} profile={profile} update={updateProfile}/>
+        </details>
+        {professional&&needsCertificate(profile.profession||'')&&<p role="status" className="rounded-xl bg-amber-50 p-3 text-amber-900">{en?'Certificate required on Mainnet. Optional on Testnet.':'Mainnet’te bu meslek için belge yüklemeden profil tamamlanamaz. Testnet’te devam edebilirsin.'}</p>}
+        {professional&&role==='provider'&&<details className="rounded-2xl border p-4 space-y-3"><summary className="font-bold cursor-pointer">{en?'Certificates':'Sertifikalar ve belgeler'}</summary>
+         <p className="text-sm">{en?'Optional on Testnet. Upload starts when you choose a file. Hide unrelated personal data.':'Testnet’te isteğe bağlı. Dosyayı seçince yükleme başlar. Gereksiz kişisel bilgileri kapat.'}</p>
+         {profile.certificates&&<p className="break-words">{profile.certificates}</p>}
+         {profile.fullName?.trim()&&profile.company?.trim()&&profile.profession?.trim()?<label className="block">JPEG / PNG / PDF · 4 MB<input key={profile.profession} className="block w-full" type="file" accept="image/jpeg,image/png,application/pdf" onChange={async ev=>{const f=ev.target.files?.[0];ev.target.value='';if(f){busy(true);try{await submitDocument(f,'Sertifika / Belge',profile.profession)}finally{busy(false)}}}}/></label>:<p>{en?'Enter your name and specialty first.':'Önce adını ve uzmanlığını gir.'}</p>}
+        </details>}
+        <button disabled={processing||!profile.fullName?.trim()||professional&&(!profile.profession?.trim()||d.kind==='company'&&!profile.company?.trim())} onClick={saveProfile} className="w-full rounded-2xl bg-emerald-700 py-3.5 font-bold text-white disabled:opacity-50">{en?"Save profile":"Profili kaydet"}</button>
       </div>
     </div>
   );

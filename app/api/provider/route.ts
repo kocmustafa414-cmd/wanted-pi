@@ -20,7 +20,24 @@ function clean(op:string,raw:Record<string,unknown>){
   }else{
    if(v!=null&&typeof v!=='string')return null
    const value=String(v??'').trim()
-   if(value.length>2000)return null
+   if(op==='profile'&&k==='about'&&value.startsWith('wp27:')){
+    if(value.length>12000)return null
+    try{
+     const d=JSON.parse(value.slice(5))
+     if(d?.version!==1||!['company','individual'].includes(d.kind))return null
+     const limits=new Map(Object.entries({team:6,hours:80,specialty:140,scope:140,bio:2000,avatar:3600,kind:10}))
+     for(const [field,item] of Object.entries(d)){
+      if(field==='version')continue
+      if(typeof item!=='string'||item.length>(limits.get(field)??-1))return null
+     }
+     if(d.team&&!/^[1-9][0-9]{0,5}$/.test(d.team))return null
+     if(d.avatar){
+      if(!/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(d.avatar))return null
+      const bytes=Buffer.from(d.avatar.split(',')[1],'base64')
+      if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP'||bytes.readUInt32LE(4)+8!==bytes.length)return null
+     }
+    }catch{return null}
+   }else if(value.length>2000)return null
    Object.assign(args,{[k]:value})
   }
  }

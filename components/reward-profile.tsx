@@ -43,6 +43,7 @@ export function RewardProfile({en,login,startTasks,edit,visit}:{visit:Visit;en:b
    <small className="block text-slate-600">{key==='profile'?t('Hizmetlerim, tekliflerim, taleplerim ve ilanlarım','Services, offers, requests and listings'):t('Görevler ve Claim','Tasks and claims')}</small></span>{tab===key?'⌃':'›'}
   </button>
   {tab===key&&<section className="grid gap-3 rounded-2xl bg-emerald-50 p-3 text-sm text-slate-900">
+   {key==='profile'&&<button type="button" disabled={busy} className={btn} onClick={()=>edit('provider')}>{t('Hizmet profilini düzenle','Edit service profile')} →</button>}
    <small>{t('Testnet puanı. Gerçek token veya Mainnet aktarım garantisi yoktur.','Testnet points only. No token or guaranteed Mainnet transfer.')}</small>
    {error&&<p role="alert">{t('Puanlar doğrulanamadı. Yeniden giriş yap.','Could not verify points. Sign in again.')}</p>}
    <button type="button" className={btn} disabled={busy} onClick={()=>load()}>{busy?'…':data?t('Yenile','Refresh'):t('Pi ile giriş yap','Sign in with Pi')}</button>

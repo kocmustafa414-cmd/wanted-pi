@@ -31,6 +31,11 @@ async function run(){
  assert.equal((await send(data,true,'https://invalid.example')).status,403)
  assert.equal((await send(data)).status,503)
  env.WANTED_TESTNET_STORAGE_KEY='sb_secret_'+'dummy'
+ const card=(patch={})=>send({op:'profile',mode:'provider',args:{fullName:'QA',profession:'Doktor',company:'QA',services:[],about:'wp27:'+JSON.stringify({kind:'individual',version:1,bio:'a'.repeat(2000),...patch})}})
+ assert.equal((await card()).status,200)
+ assert.equal((await card({avatar:'https://example.invalid'})).status,400)
+ assert.equal((await card({phone:'private'})).status,400)
+ calls.length=0
  for(const table of ['wanted_documents','wanted_escrows','wanted_wallets','market_listings'])
   assert.equal((await send({table,payload:{}})).status,400)
  assert.equal(calls.length,0)
